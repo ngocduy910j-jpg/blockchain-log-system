@@ -757,7 +757,7 @@ async function startServer() {
     await seedSampleLogs({ performedBy: "auto-seed", markOneTampered: true });
   }
 
-  app.listen(PORT, () => {
+  app.listen(PORT, "0.0.0.0", () => {
     console.log(`\n🚀 Server đang chạy tại: http://localhost:${PORT}`);
     console.log(`🔑 Đăng nhập: http://localhost:${PORT}/login`);
     console.log(`📊 Dashboard: http://localhost:${PORT}/`);

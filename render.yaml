@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: blocklog-guard
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run compile
+    startCommand: npm run start:render
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTO_SEED
+        value: "true"
+      - key: BLOCKCHAIN_RPC
+        value: http://127.0.0.1:8545
+      - key: JWT_SECRET
+        generateValue: true

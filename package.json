@@ -3,8 +3,13 @@
   "version": "1.0.0",
   "description": "Hệ thống bảo vệ tính toàn vẹn log an ninh mạng bằng Blockchain",
   "main": "backend/server.js",
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "start": "node backend/server.js",
+    "start:render": "node scripts/start-render.js",
+    "build": "npx hardhat compile",
     "compile": "npx hardhat compile",
     "node": "npx hardhat node",
     "deploy": "npx hardhat run scripts/deploy.js --network localhost",
