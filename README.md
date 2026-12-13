@@ -1,230 +1,148 @@
-# 🔐 BlockLog Guard – Hệ Thống Bảo Vệ Toàn Vẹn Log An Ninh Mạng Bằng Blockchain
+# BlockLog Guard - Hệ thống bảo vệ toàn vẹn log an ninh mạng bằng Blockchain
 
-> **Đồ Án Chuyên Ngành** – Ứng dụng công nghệ Blockchain (Smart Contract Solidity) kết hợp hàm băm SHA-256 nhằm đảm bảo tính bất biến, phát hiện giả mạo và kiểm toán nhật ký an ninh mạng theo thời gian thực.
+Đồ án chuyên ngành: Ứng dụng Blockchain (Solidity Smart Contract) kết hợp hàm băm SHA-256 để lưu vết, kiểm tra tính toàn vẹn và phát hiện chỉnh sửa trái phép đối với log an ninh mạng.
 
----
+- Demo online: https://levungocduy.io.vn
+- Mã nguồn: https://github.com/ngocduy910j-jpg/blockchain-log-system
 
-## 📖 1. Giới Thiệu Đề Tài
+## 1. Giới thiệu đề tài
 
-### Bài Toán Đặt Ra
-Trong các hệ thống công nghệ thông tin và an ninh mạng (SOC/SIEM), file log là bằng chứng quan trọng để điều tra sự cố xâm nhập. Tuy nhiên, khi kẻ tấn công chiếm được quyền quản trị máy chủ hoặc cơ sở dữ liệu, chúng thường chỉnh sửa hoặc xóa các bản ghi log nhằm xóa dấu vết. Nếu chỉ lưu trữ ở cơ sở dữ liệu truyền thống, hệ thống rất khó phát hiện dữ liệu log đã bị âm thầm thay đổi.
+Trong quá trình vận hành hệ thống, file log là nguồn dữ liệu quan trọng để theo dõi truy cập và điều tra sự cố. Tuy nhiên, nếu log chỉ lưu ở cơ sở dữ liệu thông thường thì khi máy chủ hoặc DB bị xâm nhập, kẻ tấn công có thể sửa hoặc xóa log để che giấu dấu vết.
 
-### Giải Pháp Đề Xuất
-**BlockLog Guard** giải quyết vấn đề trên bằng cách:
-1. Chuẩn hóa nội dung log và tính toán mã băm **SHA-256** ngay tại thời điểm phát sinh sự kiện.
-2. Lưu dữ liệu chi tiết trong **SQLite** để phục vụ tìm kiếm, lọc và thống kê nhanh.
-3. Ghi dấu vân tay **SHA-256** lên **Smart Contract (`LogIntegrity.sol`)** trên mạng Blockchain (bất biến, không thể chỉnh sửa).
-4. Khi kiểm tra tính toàn vẹn (**Verify**), hệ thống tính lại hash của bản ghi trong DB và đối chiếu trực tiếp với hash gốc trên Blockchain để phát hiện chính xác hành vi giả mạo.
-5. Áp dụng **phân quyền theo vai trò (RBAC)** và ghi nhận đầy đủ **Audit Trail** cho mọi thao tác.
+Hệ thống giải quyết bài toán này theo hướng:
+1. Khi tiếp nhận log mới, backend tính mã băm SHA-256 của nội dung log.
+2. Thông tin chi tiết log được lưu vào SQLite/Turso để tìm kiếm, lọc và thống kê.
+3. Mã băm SHA-256 được ghi lên Smart Contract (`LogIntegrity.sol`) trên mạng Blockchain để lưu bất biến.
+4. Khi kiểm tra toàn vẹn (Verify), hệ thống tính lại SHA-256 từ dữ liệu hiện tại trong DB rồi đối chiếu với hash gốc trên Blockchain để phát hiện log có bị thay đổi hay không.
 
----
+## 2. Công nghệ sử dụng
 
-## 🛠️ 2. Công Nghệ Sử Dụng
+- **Frontend:** HTML, CSS, JavaScript, Chart.js
+- **Backend:** Node.js, Express.js, JWT (HMAC-SHA256) và `crypto.scrypt`
+- **Cơ sở dữ liệu:** SQLite (`better-sqlite3` cho môi trường local, `@libsql/client` / Turso khi chạy online)
+- **Blockchain:** Solidity `^0.8.19`, Hardhat, Ethers.js v6
+- **Kiểm thử:** Hardhat Toolbox (Mocha, Chai)
 
-| Thành Phần | Công Nghệ | Phiên Bản / Chi Tiết |
-|---|---|---|
-| **Frontend** | HTML5, CSS3, Vanilla JS, Chart.js | Giao diện Dark Security Dashboard, responsive, biểu đồ Chart.js v4.4 |
-| **Backend** | Node.js, Express.js | REST API, xác thực JWT (HMAC-SHA256), mã hóa mật khẩu `scrypt` (`crypto`) |
-| **Database** | SQLite (`better-sqlite3` / `@libsql/client`) | SQLite local (WAL) hoặc **Turso Cloud SQLite** khi deploy online |
-| **Blockchain** | Solidity, Hardhat, Ethers.js | Smart Contract `LogIntegrity.sol` (Solidity `^0.8.19`), Ethers.js v6 |
-| **Testing** | Hardhat Toolbox (Mocha & Chai) | Unit test Smart Contract tại `test/LogIntegrity.test.js` |
+## 3. Các chức năng chính
 
----
+- **Đăng nhập, đăng ký và phân quyền (RBAC):** Chia 3 nhóm quyền (`ADMIN`, `ANALYST`, `AUDITOR`). Người dùng có thể tự đăng ký tài khoản mới (`ANALYST` hoặc `AUDITOR`) tại trang `/login`.
+- **Dashboard thống kê:** Tổng hợp số lượng log theo mức độ (`CRITICAL`, `ERROR`, `WARNING`, `INFO`), số log đã ghi On-Chain, số log bị giả mạo và biểu đồ 7 ngày gần nhất.
+- **Quản lý và tìm kiếm log:** Xem danh sách phân trang, tìm theo IP/mô tả/loại sự kiện/username, lọc theo cấp độ hoặc trạng thái toàn vẹn, thêm log mới và đồng bộ On-Chain.
+- **Kiểm tra toàn vẹn (Verify):** Verify từng log hoặc verify hàng loạt, hiển thị đối chiếu trực tiếp hash hiện tại trong DB và hash gốc trên Blockchain, lưu lịch sử kiểm tra.
+- **Mô phỏng tấn công và khôi phục (Demo):** Tài khoản Admin có thể mô phỏng sửa/xóa log trong DB để kiểm chứng khả năng phát hiện giả mạo, sau đó khôi phục lại nội dung gốc.
+- **Audit Trail và quản lý tài khoản:** Ghi lại lịch sử thao tác hệ thống (`USER_LOGIN`, `USER_REGISTERED`, `LOG_CREATED`, `LOG_VERIFIED`, `LOG_TAMPERED`, `LOG_RESTORED`,...) và cho phép Admin tạo/khóa tài khoản.
 
-## 🏗️ 3. Kiến Trúc Hệ Thống
+## 4. Phân quyền và tài khoản thử nghiệm
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│                       FRONTEND (HTML/CSS/JS)                       │
-│  /login | / (Dashboard) | /logs (Quản lý & Verify) | /audit        │
-└───────────────────────────────┬────────────────────────────────────┘
-                                │ HTTP REST API (Bearer JWT)
-┌───────────────────────────────▼────────────────────────────────────┐
-│                    BACKEND – Node.js + Express                     │
-│  • Auth & RBAC (ADMIN / ANALYST / AUDITOR)                         │
-│  • SHA-256 Hashing + Tamper/Restore Demo + Audit Trail             │
-└──────────────┬──────────────────────────────────┬──────────────────┘
-               │                                  │ JSON-RPC (Ethers.js v6)
-┌──────────────▼───────────────┐     ┌────────────▼──────────────────┐
-│      SQLite Database         │     │  Blockchain (Hardhat / RPC)   │
-│  • users                     │     │  Contract: LogIntegrity.sol   │
-│  • security_logs             │     │  • storeLogHash(id, hash)     │
-│  • verify_history            │     │  • verifyLogIntegrity(id, h)  │
-│  • audit_trail               │     │  • getLogHash(id)             │
-└──────────────────────────────┘     └───────────────────────────────┘
-```
-
----
-
-## ✨ 4. Các Chức Năng Chính & Phân Quyền (RBAC)
-
-### Chức Năng Hệ Thống
-- **Đăng nhập & Phân quyền (RBAC):** Bảo vệ API bằng JWT Bearer token và kiểm tra quyền theo 3 vai trò (`ADMIN`, `ANALYST`, `AUDITOR`).
-- **Dashboard Tổng Quan:** Thống kê tổng số log, phân loại theo mức độ (`CRITICAL`, `ERROR`, `WARNING`, `INFO`), số log đã ghi On-Chain, số log bị giả mạo, biểu đồ 7 ngày và tỷ lệ phân loại.
-- **Quản Lý & Tìm Kiếm Log:** Xem danh sách log phân trang, tìm kiếm theo IP/mô tả/sự kiện/username, lọc theo mức độ và trạng thái nguyên vẹn, thêm log mới và tự động ghi hash lên Blockchain.
-- **Kiểm Tra Toàn Vẹn (Verify):** So sánh SHA-256 hash hiện tại trong SQLite với hash bất biến trên Blockchain, hiển thị chi tiết so sánh hai mã hash và lưu lịch sử kiểm tra.
-- **Mô Phỏng Tấn Công & Khôi Phục (Demo):** Cho phép Admin giả lập hành vi kẻ tấn công sửa/xóa nội dung log trong DB để kiểm chứng khả năng phát hiện giả mạo của Blockchain, sau đó khôi phục lại dữ liệu gốc.
-- **Đồng Bộ On-Chain:** Cho phép Admin đồng bộ các log đang ở trạng thái `Off-Chain` lên Smart Contract khi kết nối lại Blockchain node.
-- **Audit Trail & Quản Lý Tài Khoản:** Ghi nhận lịch sử thao tác hệ thống (`USER_LOGIN`, `LOG_CREATED`, `LOG_VERIFIED`, `LOG_TAMPERED`, `LOG_RESTORED`, `LOGS_SEEDED`, ...); Admin có thể tạo mới hoặc khóa/mở khóa tài khoản.
-
-### Ma Trận Phân Quyền
-
-| Chức Năng | ADMIN | ANALYST | AUDITOR |
-|---|:---:|:---:|:---:|
-| Xem Dashboard, Danh sách & Chi tiết Log | ✅ | ✅ | ✅ |
-| Kiểm tra toàn vẹn (Verify đơn lẻ & hàng loạt) | ✅ | ✅ | ✅ |
-| Xem Audit Trail & Lịch sử Verify | ✅ | ✅ | ✅ |
-| Thêm log an ninh mới lên DB & Blockchain | ✅ | ✅ | ❌ |
-| Tạo dữ liệu mẫu / Đồng bộ On-Chain | ✅ | ❌ | ❌ |
-| Mô phỏng giả mạo / Khôi phục / Xóa demo | ✅ | ❌ | ❌ |
-| Quản lý tài khoản người dùng | ✅ | ❌ | ❌ |
-
----
-
-## 🔑 5. Tài Khoản Đăng Nhập Thử Nghiệm (Demo)
-
-Hệ thống tự động khởi tạo sẵn 3 tài khoản thử nghiệm theo từng vai trò phục vụ kiểm tra và chấm điểm (không hiển thị công khai trên giao diện đăng nhập `/login`):
-
-| Vai Trò | Username | Password | Mô Tả Quyền Hạn |
+| Vai trò | Username | Mật khẩu | Quyền hạn chính |
 |---|---|---|---|
-| **Admin** (`ADMIN`) | `admin` | `admin123` | Quản trị viên – Toàn quyền trên hệ thống (bao gồm demo giả mạo & quản lý user) |
-| **SOC Analyst** (`ANALYST`) | `analyst` | `analyst123` | Chuyên viên an ninh – Xem log, thêm log mới lên Blockchain, Verify toàn vẹn |
-| **Auditor** (`AUDITOR`) | `auditor` | `auditor123` | Kiểm toán viên – Chỉ đọc, đối chiếu Audit Trail và Verify toàn vẹn |
+| Admin (`ADMIN`) | `admin` | `admin123` | Toàn quyền quản trị, thêm/seed log, đồng bộ On-Chain, mô phỏng giả mạo/khôi phục, quản lý tài khoản |
+| SOC Analyst (`ANALYST`) | `analyst` | `analyst123` | Xem Dashboard, xem/tìm kiếm log, thêm log mới lên Blockchain, Verify, xem Audit Trail |
+| Auditor (`AUDITOR`) | `auditor` | `auditor123` | Chỉ xem dữ liệu, xem Audit Trail và thực hiện Verify toàn vẹn |
 
-> **Lưu ý dữ liệu mẫu:** Khi khởi chạy lần đầu với database trống (hoặc chạy `npm run db:seed`), hệ thống tự động tạo sẵn **10 bản ghi log an ninh mạng mẫu** (gồm 9 bản ghi nguyên vẹn và 1 bản ghi mô phỏng bị giả mạo kèm lịch sử verify) để giảng viên có thể kiểm tra ngay mọi nghiệp vụ.
+Khi khởi tạo lần đầu trên DB trống, hệ thống tự tạo sẵn 3 tài khoản trên cùng 10 bản ghi log mẫu (9 bản ghi nguyên vẹn và 1 bản ghi mô phỏng bị chỉnh sửa) để tiện kiểm tra ngay.
 
----
+## 5. Cấu trúc thư mục
 
-## ⚡ 6. Hướng Dẫn Cài Đặt & Chạy Chương Trình
+```text
+blockchain-log-system/
+├── contracts/
+│   └── LogIntegrity.sol       # Smart Contract lưu và đối chiếu hash log
+├── database/
+│   ├── schema.sql             # Script SQL tạo bảng và index
+│   └── seed.sql               # Script SQL dữ liệu mẫu tham khảo
+├── scripts/
+│   ├── deploy.js              # Deploy Smart Contract lên mạng Blockchain
+│   ├── init-db.js             # Khởi tạo schema và tài khoản mặc định
+│   ├── seed.js                # Khởi tạo dữ liệu mẫu và ghi hash on-chain
+│   └── start-render.js        # Script chạy gộp Hardhat node + deploy + server
+├── test/
+│   └── LogIntegrity.test.js   # Unit test cho Smart Contract
+├── backend/
+│   ├── auth.js                # Xử lý JWT, hash mật khẩu và middleware phân quyền
+│   ├── blockchain.js          # Kết nối Smart Contract qua Ethers.js
+│   ├── database.js            # Kết nối SQLite local / Turso Cloud
+│   ├── seedService.js         # Tạo dữ liệu mẫu và đồng bộ log off-chain
+│   ├── utils.js               # Tính SHA-256 và sinh dữ liệu mẫu
+│   ├── server.js              # Express REST API và serve giao diện
+│   └── config/
+│       └── deployment.json    # Địa chỉ contract và ABI sau khi deploy
+├── frontend/
+│   ├── login.html             # Trang đăng nhập và đăng ký
+│   ├── index.html             # Trang Dashboard
+│   ├── logs.html              # Trang danh sách, verify và mô phỏng giả mạo
+│   ├── detail.html            # Trang chi tiết log và so sánh hash
+│   ├── audit.html             # Trang Audit Trail và quản lý tài khoản
+│   ├── css/style.css
+│   └── js/shared.js
+├── .env.example
+├── hardhat.config.js
+├── render.yaml
+└── package.json
+```
 
-### Yêu Cầu Môi Trường
-- **Node.js** `>= 18.x` và `npm`
-- **Git**
+## 6. Hướng dẫn cài đặt và chạy chương trình
 
-### Bước 1: Clone Repository & Cài Dependencies
+Yêu cầu: Node.js `>= 18` (khuyến nghị `20.x`) và npm.
+
+### Bước 1: Clone source và cài thư viện
+
 ```bash
 git clone https://github.com/ngocduy910j-jpg/blockchain-log-system.git
 cd blockchain-log-system
 npm install
 ```
 
-### Bước 2: Cấu Hình Biến Môi Trường (Tùy Chọn)
-Sao chép file mẫu `.env.example` thành `.env` và điều chỉnh nếu cần (khi deploy lên hosting/VPS nên đổi `JWT_SECRET`):
+### Bước 2: Cấu hình biến môi trường (nếu cần)
+
 ```bash
 cp .env.example .env
 ```
 
-### Bước 3: Khởi Động Blockchain Node & Deploy Smart Contract
-Mở **Terminal 1** để chạy Hardhat Local Blockchain Node:
+Mặc định không cần sửa `.env` nếu chạy local. Khi triển khai online trên Render hoặc VPS, cấu hình thêm `JWT_SECRET`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (nếu dùng Turso Cloud SQLite).
+
+### Bước 3: Chạy Blockchain node và deploy Smart Contract
+
+Terminal 1:
 ```bash
 npm run node
 ```
 
-Mở **Terminal 2** để biên dịch và deploy Smart Contract `LogIntegrity.sol`:
+Terminal 2:
 ```bash
 npm run compile
 npm run deploy
 ```
-> Sau khi chạy thành công, địa chỉ contract và ABI sẽ được tự động lưu vào `backend/config/deployment.json`.
 
-### Bước 4: Khởi Tạo Cơ Sở Dữ Liệu & Dữ Liệu Mẫu
-Bạn có thể chạy script khởi tạo DB & dữ liệu mẫu (khi Hardhat node đang chạy thì hash mẫu sẽ được ghi trực tiếp lên Blockchain):
+### Bước 4: Khởi tạo cơ sở dữ liệu và chạy server
+
 ```bash
 npm run db:init
 npm run db:seed
-```
-*(Hoặc bỏ qua bước này nếu muốn server tự động khởi tạo ở bước 5).*
-
-### Bước 5: Khởi Động Backend Server
-```bash
 npm start
 ```
-Truy cập ứng dụng tại:
-- **Đăng nhập:** `http://localhost:3000/login`
-- **Dashboard:** `http://localhost:3000/`
-- **Danh sách Log:** `http://localhost:3000/logs`
-- **Audit Trail & Tài khoản:** `http://localhost:3000/audit`
 
-### Chạy Kiểm Thử Smart Contract
+Mở trình duyệt tại `http://localhost:3000/login`.
+
+Nếu chạy trên môi trường 1 tiến trình (như Render), dùng lệnh build `npm install && npm run compile` và lệnh chạy `npm run start:render`.
+
+### Chạy kiểm thử Smart Contract
+
 ```bash
 npm test
 ```
 
-### Lưu Ý Khi Đưa Lên Hosting (Render / VPS) + Domain
-- Frontend sử dụng đường dẫn API tương đối (`/api`), nên hoạt động trực tiếp sau reverse proxy (Render/Nginx/Caddy/Cloudflare) với bất kỳ tên miền HTTP/HTTPS nào.
-- Khi deploy lên **Render Free** (sử dụng [render.yaml](render.yaml) và `npm run start:render`), cấu hình thêm `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` để lưu trữ tài khoản đăng ký mới và log vĩnh viễn trên **Turso Cloud SQLite**.
-- Nếu chạy trên VPS riêng, cấu hình `.env` (`PORT`, `JWT_SECRET`, `BLOCKCHAIN_RPC`, `PRIVATE_KEY`) và dùng PM2 chạy `npm run node` + `npm start`.
+## 7. Danh sách API chính
 
----
-
-## 📁 7. Cấu Trúc Thư Mục Dự Án
-
-```
-blockchain-log-system/
-├── contracts/
-│   └── LogIntegrity.sol           # Smart Contract Solidity lưu & verify hash
-├── database/
-│   ├── schema.sql                 # Script SQL tạo bảng và index (SQLite)
-│   └── seed.sql                   # Script SQL dữ liệu mẫu tham khảo
-├── scripts/
-│   ├── deploy.js                  # Script deploy Smart Contract lên Blockchain
-│   ├── init-db.js                 # Script Node khởi tạo schema & user mặc định
-│   ├── seed.js                    # Script Node tạo dữ liệu mẫu & ghi on-chain
-│   └── start-render.js            # Script khởi chạy gộp cho Render (Node + Deploy + Web)
-├── test/
-│   └── LogIntegrity.test.js       # Unit test Smart Contract (Hardhat + Chai)
-├── backend/
-│   ├── auth.js                    # Module xác thực JWT, hash mật khẩu & RBAC
-│   ├── blockchain.js              # Service Ethers.js v6 kết nối Smart Contract
-│   ├── database.js                # Module SQLite (better-sqlite3) & truy vấn
-│   ├── seedService.js             # Logic dùng chung tạo log mẫu & đồng bộ on-chain
-│   ├── utils.js                   # Tính SHA-256 hash & sinh dữ liệu mẫu
-│   ├── server.js                  # Express REST API server & phục vụ Frontend
-│   └── config/
-│       └── deployment.json        # Địa chỉ Contract & ABI sau khi deploy
-├── frontend/
-│   ├── login.html                 # Trang đăng nhập & tài khoản demo
-│   ├── index.html                 # Dashboard thống kê & biểu đồ Chart.js
-│   ├── logs.html                  # Quản lý, tìm kiếm, Verify & Giả mạo log
-│   ├── detail.html                # Chi tiết log, so sánh hash DB vs Blockchain
-│   ├── audit.html                 # Audit Trail, lịch sử Verify & quản lý user
-│   ├── css/
-│   │   └── style.css              # Design system giao diện Dark Security
-│   └── js/
-│       └── shared.js              # API client (JWT), RBAC helpers & Sidebar
-├── .env.example                   # Mẫu cấu hình biến môi trường
-├── .gitignore                     # Loại trừ node_modules, artifacts, DB runtime, .env
-├── hardhat.config.js              # Cấu hình mạng Hardhat / Ganache
-└── package.json                   # Khai báo dependencies và npm scripts
-```
-
----
-
-## 🔌 8. Danh Sách API Endpoints
-
-| Method | Endpoint | Quyền Truy Cập | Mô Tả |
-|---|---|---|---|
-| `GET` | `/api/health` | Public | Kiểm tra trạng thái server |
-| `GET` | `/api/blockchain/status` | Public | Trạng thái kết nối Blockchain & số block |
-| `POST` | `/api/auth/register` | Public | Đăng ký tài khoản mới (`ANALYST` hoặc `AUDITOR`) |
-| `POST` | `/api/auth/login` | Public | Đăng nhập, trả về JWT token |
-| `GET` | `/api/auth/me` | Authenticated | Thông tin người dùng hiện tại |
-| `GET` | `/api/users` | `ADMIN` | Danh sách tài khoản |
-| `POST` | `/api/users` | `ADMIN` | Tạo tài khoản mới |
-| `PATCH` | `/api/users/:id/toggle` | `ADMIN` | Khóa / mở khóa tài khoản |
-| `GET` | `/api/logs` | Authenticated | Danh sách log (tìm kiếm, lọc, phân trang) |
-| `GET` | `/api/logs/stats` | Authenticated | Thống kê tổng quan & biểu đồ 7 ngày |
-| `GET` | `/api/logs/:id` | Authenticated | Chi tiết log & lịch sử verify |
-| `POST` | `/api/logs` | `ADMIN`, `ANALYST` | Tạo log mới, tính SHA-256 & ghi Blockchain |
-| `POST` | `/api/logs/:id/verify` | Authenticated | Kiểm tra tính toàn vẹn log với Blockchain |
-| `POST` | `/api/logs/:id/tamper` | `ADMIN` | Mô phỏng giả mạo nội dung log trong DB |
-| `POST` | `/api/logs/:id/restore` | `ADMIN` | Khôi phục log về trạng thái ban đầu |
-| `DELETE` | `/api/logs/:id/simulate-delete` | `ADMIN` | Mô phỏng xóa log khỏi DB |
-| `POST` | `/api/logs/seed` | `ADMIN` | Tạo 10 log mẫu & ghi hash lên Blockchain |
-| `POST` | `/api/logs/sync-blockchain` | `ADMIN` | Đồng bộ các log Off-Chain lên Blockchain |
-| `GET` | `/api/verify/recent` | Authenticated | Lịch sử kiểm tra toàn vẹn gần đây |
-| `GET` | `/api/audit` | Authenticated | Nhật ký Audit Trail toàn hệ thống |
-
----
-
-*Developed for Đồ Án Chuyên Ngành – BlockLog Guard (Blockchain Log Integrity System)*
+- `GET /api/health` - Kiểm tra trạng thái server
+- `GET /api/blockchain/status` - Trạng thái kết nối Blockchain
+- `POST /api/auth/register` - Đăng ký tài khoản mới (`ANALYST` / `AUDITOR`)
+- `POST /api/auth/login` - Đăng nhập lấy JWT token
+- `GET /api/auth/me` - Thông tin user hiện tại
+- `GET /api/users`, `POST /api/users`, `PATCH /api/users/:id/toggle` - Quản lý tài khoản (`ADMIN`)
+- `GET /api/logs`, `GET /api/logs/stats`, `GET /api/logs/:id` - Truy vấn và thống kê log
+- `POST /api/logs` - Tạo log mới và ghi hash lên Blockchain (`ADMIN`, `ANALYST`)
+- `POST /api/logs/:id/verify` - Verify toàn vẹn log
+- `POST /api/logs/:id/tamper`, `POST /api/logs/:id/restore`, `DELETE /api/logs/:id/simulate-delete` - Mô phỏng tấn công/khôi phục (`ADMIN`)
+- `POST /api/logs/seed`, `POST /api/logs/sync-blockchain` - Tạo log mẫu và đồng bộ On-Chain (`ADMIN`)
+- `GET /api/verify/recent`, `GET /api/audit` - Lịch sử verify và Audit Trail

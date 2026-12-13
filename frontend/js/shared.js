@@ -3,7 +3,7 @@ const API_BASE = '/api';
 const TOKEN_KEY = 'blocklog_token';
 const USER_KEY = 'blocklog_user';
 
-// ==================== AUTH & SESSION ====================
+// Auth & Session
 function getAuthToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
 }
@@ -49,15 +49,15 @@ function logout() {
 
 function getRoleLabel(role) {
   const map = {
-    ADMIN: { text: 'Admin', cls: 'badge-critical', icon: '🛡️' },
-    ANALYST: { text: 'Analyst', cls: 'badge-info', icon: '🔎' },
-    AUDITOR: { text: 'Auditor', cls: 'badge-success', icon: '📋' },
+    ADMIN: { text: 'Admin', cls: 'badge-critical' },
+    ANALYST: { text: 'Analyst', cls: 'badge-info' },
+    AUDITOR: { text: 'Auditor', cls: 'badge-success' },
   };
-  const info = map[role] || { text: role || 'Guest', cls: 'badge-info', icon: '👤' };
-  return `<span class="badge ${info.cls}">${info.icon} ${info.text}</span>`;
+  const info = map[role] || { text: role || 'Guest', cls: 'badge-info' };
+  return `<span class="badge ${info.cls}">${info.text}</span>`;
 }
 
-// ==================== SECURITY / ESCAPING ====================
+// Security / Escaping
 function escapeHtml(value) {
   if (value === null || value === undefined) return '';
   return String(value)
@@ -68,14 +68,14 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-// ==================== TOAST NOTIFICATIONS ====================
+// Toast notifications
 function showToast(message, type = 'info', duration = 4000) {
   const container = document.getElementById('toast-container') || createToastContainer();
-  const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+  const icons = { success: '✓', error: '✕', warning: '!', info: 'i' };
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span>${escapeHtml(message)}</span>`;
+  toast.innerHTML = `<span style="font-weight:700;">${icons[type] || 'i'}</span><span>${escapeHtml(message)}</span>`;
   container.appendChild(toast);
 
   setTimeout(() => {
@@ -91,7 +91,7 @@ function createToastContainer() {
   return el;
 }
 
-// ==================== API HELPERS ====================
+// API helpers
 async function apiRequest(method, endpoint, data = null) {
   const headers = {};
   const token = getAuthToken();
@@ -137,7 +137,7 @@ async function apiDelete(endpoint) {
   return json;
 }
 
-// ==================== FORMATTING ====================
+// Formatting
 function formatTimestamp(ts) {
   if (!ts) return '—';
   try {
@@ -160,14 +160,8 @@ function getLevelBadge(level) {
     WARNING: 'badge-warning',
     INFO: 'badge-info',
   };
-  const icons = {
-    CRITICAL: '🔴',
-    ERROR: '🟠',
-    WARNING: '🟡',
-    INFO: '🔵',
-  };
   const cls = map[level] || 'badge-info';
-  return `<span class="badge ${cls}">${icons[level] || ''} ${escapeHtml(level)}</span>`;
+  return `<span class="badge ${cls}">${escapeHtml(level)}</span>`;
 }
 
 function getStatusBadge(status) {
@@ -181,16 +175,16 @@ function getStatusBadge(status) {
 }
 
 function getTamperedBadge(isTampered) {
-  if (isTampered) return `<span class="badge badge-tampered">⚠️ GIẢ MẠO</span>`;
+  if (isTampered) return `<span class="badge badge-tampered">BỊ GIẢ MẠO</span>`;
   return `<span class="badge badge-success">✓ Nguyên vẹn</span>`;
 }
 
 function getBlockchainBadge(txHash) {
-  if (txHash) return `<span class="badge badge-info" title="${escapeHtml(txHash)}">⛓️ On-Chain</span>`;
+  if (txHash) return `<span class="badge badge-info" title="${escapeHtml(txHash)}">On-Chain</span>`;
   return `<span class="badge" style="background:rgba(107,114,128,0.2);color:#9ca3af;border:1px solid rgba(107,114,128,0.3);">Off-Chain</span>`;
 }
 
-// ==================== SIDEBAR ACTIVE STATE ====================
+// Sidebar active state
 function setActiveSidebarItem(page) {
   document.querySelectorAll('.nav-item').forEach(item => {
     item.classList.remove('active');
@@ -199,7 +193,7 @@ function setActiveSidebarItem(page) {
   if (active) active.classList.add('active');
 }
 
-// ==================== BLOCKCHAIN STATUS ====================
+// Blockchain status
 async function loadBlockchainStatus() {
   try {
     const res = await apiGet('/blockchain/status');
@@ -225,24 +219,23 @@ async function loadBlockchainStatus() {
   }
 }
 
-// ==================== SIDEBAR HTML ====================
+// Sidebar HTML
 function getSidebarHTML(activePage) {
   const user = getCurrentUser();
   const isAdmin = user && user.role === 'ADMIN';
 
   const navItems = [
-    { page: 'dashboard', icon: '📊', label: 'Dashboard', href: '/' },
-    { page: 'logs', icon: '📋', label: 'Danh Sách Log', href: '/logs' },
-    { page: 'verify', icon: '🔍', label: 'Kiểm Tra Toàn Vẹn', href: '/logs?mode=verify' },
+    { page: 'dashboard', label: 'Dashboard', href: '/' },
+    { page: 'logs', label: 'Danh Sách Log', href: '/logs' },
+    { page: 'verify', label: 'Kiểm Tra Toàn Vẹn', href: '/logs?mode=verify' },
   ];
 
   if (isAdmin) {
-    navItems.push({ page: 'tamper', icon: '🎭', label: 'Mô Phỏng Giả Mạo', href: '/logs?mode=tamper' });
+    navItems.push({ page: 'tamper', label: 'Mô Phỏng Giả Mạo', href: '/logs?mode=tamper' });
   }
 
   navItems.push({
     page: 'audit',
-    icon: '📜',
     label: isAdmin ? 'Audit & Tài Khoản' : 'Audit Trail',
     href: '/audit',
   });
@@ -258,7 +251,7 @@ function getSidebarHTML(activePage) {
           ${getRoleLabel(user.role)}
         </div>
         <button onclick="logout()" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:0.6rem;">
-          🚪 Đăng Xuất
+          Đăng Xuất
         </button>
       </div>
     `
@@ -267,7 +260,7 @@ function getSidebarHTML(activePage) {
   return `
     <aside class="sidebar">
       <div class="sidebar-logo">
-        <div class="logo-icon">🔐</div>
+        <div class="logo-icon" style="font-size:0.95rem;font-weight:800;letter-spacing:0.05em;">BL</div>
         <div>
           <div class="logo-text">BlockLog Guard</div>
           <div class="logo-sub">BLOCKCHAIN SECURITY</div>
@@ -275,10 +268,9 @@ function getSidebarHTML(activePage) {
       </div>
       
       <nav class="sidebar-nav">
-        <div class="nav-section-title">Navigation</div>
+        <div class="nav-section-title">Điều hướng</div>
         ${navItems.map(item => `
           <a href="${item.href}" class="nav-item${activePage === item.page ? ' active' : ''}" data-page="${item.page}">
-            <span class="nav-icon">${item.icon}</span>
             <span>${item.label}</span>
           </a>
         `).join('')}

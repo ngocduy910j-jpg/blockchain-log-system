@@ -34,7 +34,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const { requireAuth, requireRole } = createAuthMiddleware(userOps);
 
-// ==================== MIDDLEWARE ====================
+// Middleware
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -48,7 +48,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// ==================== HEALTH & BLOCKCHAIN ====================
+// Health & Blockchain status
 
 app.get("/api/health", (req, res) => {
   const storage = getStorageInfo();
@@ -74,7 +74,7 @@ app.get("/api/blockchain/status", async (req, res) => {
   }
 });
 
-// ==================== AUTHENTICATION & USERS ====================
+// Authentication & Users
 
 /**
  * POST /api/auth/register
@@ -363,7 +363,7 @@ app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), async (req
   }
 });
 
-// ==================== LOG APIs ====================
+// Log APIs
 
 /**
  * POST /api/logs
@@ -430,7 +430,7 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
         blockchain_timestamp: blockchainResult.timestamp,
       });
     } catch (bcError) {
-      console.warn("⚠️  Không thể ghi lên blockchain:", bcError.message);
+      console.warn("Không thể ghi lên blockchain:", bcError.message);
     }
 
     await auditOps.insert({
@@ -452,7 +452,7 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
       },
     });
   } catch (error) {
-    console.error("❌ Lỗi tạo log:", error);
+    console.error("Lỗi tạo log:", error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -593,17 +593,17 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
       result.recorder = bcResult.recorder;
 
       if (bcResult.isIntact) {
-        result.message = "✅ Log NGUYÊN VẸN - Hash khớp với Blockchain";
+        result.message = "Log NGUYÊN VẸN - Hash khớp với Blockchain";
       } else {
-        result.message = "🚨 CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI - Hash không khớp!";
+        result.message = "CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI - Hash không khớp!";
       }
     } catch (bcError) {
       result.isIntact = result.dbIntact;
       result.blockchainHash = log.hash_sha256;
       if (result.dbIntact) {
-        result.message = "⚠️ Blockchain offline/chưa ghi on-chain - Đã đối chiếu hash lưu trữ DB: NGUYÊN VẸN";
+        result.message = "Blockchain offline/chưa ghi on-chain - Đã đối chiếu hash lưu trữ DB: NGUYÊN VẸN";
       } else {
-        result.message = "🚨 CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI (Hash DB hiện tại khác hash gốc)!";
+        result.message = "CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI (Hash DB hiện tại khác hash gốc)!";
       }
     }
 
@@ -629,7 +629,7 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
 
     res.json({ success: true, data: result });
   } catch (error) {
-    console.error("❌ Lỗi verify:", error);
+    console.error("Lỗi verify:", error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -700,7 +700,7 @@ app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), async (req, 
 
     res.json({
       success: true,
-      message: "🎭 Đã giả mạo log thành công (chỉ trong DB, blockchain vẫn lưu hash gốc)",
+      message: "Đã giả mạo log thành công (chỉ trong DB, blockchain vẫn lưu hash gốc)",
       data: {
         logId: log.id,
         tamperType,
@@ -709,7 +709,7 @@ app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), async (req, 
       },
     });
   } catch (error) {
-    console.error("❌ Lỗi tamper:", error);
+    console.error("Lỗi tamper:", error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -792,7 +792,7 @@ app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), a
 
     res.json({
       success: true,
-      message: "⚠️ Log đã bị XÓA khỏi database (blockchain vẫn còn hash gốc)",
+      message: "Log đã bị XÓA khỏi database (blockchain vẫn còn hash gốc)",
       data: { logId: req.params.id },
     });
   } catch (error) {
@@ -826,7 +826,7 @@ app.get("/api/audit", requireAuth, async (req, res) => {
   }
 });
 
-// ==================== FRONTEND ROUTES ====================
+// Frontend routes
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "../frontend/index.html"));
 });
@@ -847,42 +847,37 @@ app.get("/detail/:id", (req, res) => {
   res.sendFile(path.join(__dirname, "../frontend/detail.html"));
 });
 
-// ==================== STARTUP ====================
+// Startup
 
 async function startServer() {
-  console.log("\n============================================");
-  console.log("🔐 BLOCKCHAIN LOG INTEGRITY SYSTEM");
-  console.log("============================================");
+  console.log("BlockLog Guard - Blockchain Log Integrity System");
 
   await initDatabase();
   await ensureDefaultUsers();
 
   const blockchainConnected = await initBlockchain();
   if (!blockchainConnected) {
-    console.warn("⚠️  Chạy không có blockchain - một số tính năng bị giới hạn");
+    console.warn("Chạy không có blockchain - một số tính năng bị giới hạn");
   }
 
   // Tự động tạo dữ liệu mẫu lần đầu nếu DB chưa có log
   const countRow = await logOps.count();
   const totalLogs = Number(countRow ? countRow.total : 0);
   if (process.env.AUTO_SEED !== "false" && totalLogs === 0) {
-    console.log("🌱 Database trống -> đang tự động khởi tạo dữ liệu mẫu...");
+    console.log("Database trống -> đang tự động khởi tạo dữ liệu mẫu...");
     await seedSampleLogs({ performedBy: "auto-seed", markOneTampered: true });
   }
 
   app.listen(PORT, "0.0.0.0", () => {
     const storage = getStorageInfo();
-    console.log(`\n🗄️  Database mode: ${storage.type}`);
-    console.log(`🚀 Server đang chạy tại: http://localhost:${PORT}`);
-    console.log(`🔑 Đăng nhập: http://localhost:${PORT}/login`);
-    console.log(`📊 Dashboard: http://localhost:${PORT}/`);
-    console.log(`📋 Log List: http://localhost:${PORT}/logs`);
-    console.log(`📜 Audit Trail: http://localhost:${PORT}/audit`);
-    console.log("============================================\n");
+    console.log(`Database mode: ${storage.type}`);
+    console.log(`Server đang chạy tại: http://localhost:${PORT}`);
+    console.log(`Login: http://localhost:${PORT}/login`);
+    console.log(`Dashboard: http://localhost:${PORT}/`);
   });
 }
 
 startServer().catch((err) => {
-  console.error("❌ Không thể khởi động server:", err);
+  console.error("Không thể khởi động server:", err);
   process.exit(1);
 });

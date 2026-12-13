@@ -25,7 +25,7 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
           blockchain_timestamp: blockchainResult.timestamp,
         });
       } catch (bcErr) {
-        console.warn(`⚠️ Không ghi được blockchain cho ${logData.id}:`, bcErr.message);
+        console.warn(`Không ghi được blockchain cho ${logData.id}:`, bcErr.message);
       }
 
       results.push({ id: logData.id, status: "ok", blockchain: !!blockchainResult });

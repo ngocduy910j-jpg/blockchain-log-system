@@ -3,13 +3,13 @@ const fs = require("fs");
 const path = require("path");
 
 async function main() {
-  console.log("🚀 Bắt đầu deploy Smart Contract LogIntegrity...");
+  console.log("Bắt đầu deploy Smart Contract LogIntegrity...");
 
   const [deployer] = await hre.ethers.getSigners();
-  console.log(`📌 Deploying với account: ${deployer.address}`);
+  console.log(`Deploying với account: ${deployer.address}`);
 
   const balance = await hre.ethers.provider.getBalance(deployer.address);
-  console.log(`💰 Balance: ${hre.ethers.formatEther(balance)} ETH`);
+  console.log(`Balance: ${hre.ethers.formatEther(balance)} ETH`);
 
   // Deploy contract
   const LogIntegrity = await hre.ethers.getContractFactory("LogIntegrity");
@@ -17,7 +17,7 @@ async function main() {
   await logIntegrity.waitForDeployment();
 
   const contractAddress = await logIntegrity.getAddress();
-  console.log(`✅ LogIntegrity deployed tại: ${contractAddress}`);
+  console.log(`LogIntegrity deployed tại: ${contractAddress}`);
 
   // Lưu thông tin contract vào file config
   const deploymentInfo = {
@@ -44,16 +44,13 @@ async function main() {
     JSON.stringify(deploymentInfo, null, 2)
   );
 
-  console.log("📄 Đã lưu thông tin deployment vào backend/config/deployment.json");
-  console.log("\n============================================");
-  console.log("✅ DEPLOY THÀNH CÔNG!");
-  console.log(`📌 Contract Address: ${contractAddress}`);
-  console.log("============================================\n");
+  console.log("Đã lưu thông tin deployment vào backend/config/deployment.json");
+  console.log("Deploy thành công. Contract Address:", contractAddress);
 }
 
 main()
   .then(() => process.exit(0))
   .catch((error) => {
-    console.error("❌ Deploy thất bại:", error);
+    console.error("Deploy thất bại:", error);
     process.exit(1);
   });

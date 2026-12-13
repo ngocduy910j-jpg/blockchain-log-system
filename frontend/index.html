@@ -21,13 +21,13 @@
       <!-- Header -->
       <header class="page-header">
         <div>
-          <h1 class="page-title">📊 Dashboard Tổng Quan</h1>
+          <h1 class="page-title">Dashboard Tổng Quan</h1>
           <p class="page-subtitle">Giám sát toàn bộ log an ninh mạng theo thời gian thực</p>
         </div>
         <div class="flex gap-1">
-          <button class="btn btn-ghost btn-sm" onclick="refreshDashboard()">🔄 Làm mới</button>
-          <button class="btn btn-ghost btn-sm" id="btn-sync-bc" onclick="syncBlockchain()" style="display:none;">⛓️ Đồng bộ On-Chain</button>
-          <button class="btn btn-primary btn-sm" id="btn-header-seed" onclick="showSeedModal()">⚡ Tạo Log Mẫu</button>
+          <button class="btn btn-ghost btn-sm" onclick="refreshDashboard()">Làm mới</button>
+          <button class="btn btn-ghost btn-sm" id="btn-sync-bc" onclick="syncBlockchain()" style="display:none;">Đồng bộ On-Chain</button>
+          <button class="btn btn-primary btn-sm" id="btn-header-seed" onclick="showSeedModal()">Tạo Log Mẫu</button>
         </div>
       </header>
 
@@ -35,42 +35,42 @@
         <!-- Stats Grid -->
         <div class="stats-grid" id="stats-grid">
           <div class="stat-card primary">
-            <div class="stat-icon primary">📋</div>
+            <div class="stat-icon primary">ALL</div>
             <div>
               <div class="stat-value" id="stat-total">—</div>
               <div class="stat-label">Tổng Log</div>
             </div>
           </div>
           <div class="stat-card danger">
-            <div class="stat-icon danger">🔴</div>
+            <div class="stat-icon danger">CRIT</div>
             <div>
               <div class="stat-value" id="stat-critical">—</div>
               <div class="stat-label">Critical</div>
             </div>
           </div>
           <div class="stat-card warning">
-            <div class="stat-icon warning">🟠</div>
+            <div class="stat-icon warning">ERR</div>
             <div>
               <div class="stat-value" id="stat-error">—</div>
               <div class="stat-label">Error</div>
             </div>
           </div>
           <div class="stat-card info">
-            <div class="stat-icon info">🟡</div>
+            <div class="stat-icon info">WARN</div>
             <div>
               <div class="stat-value" id="stat-warning">—</div>
               <div class="stat-label">Warning</div>
             </div>
           </div>
           <div class="stat-card success">
-            <div class="stat-icon success">⛓️</div>
+            <div class="stat-icon success">BC</div>
             <div>
               <div class="stat-value" id="stat-blockchain">—</div>
               <div class="stat-label">Trên Blockchain</div>
             </div>
           </div>
           <div class="stat-card purple">
-            <div class="stat-icon purple">⚠️</div>
+            <div class="stat-icon purple">!</div>
             <div>
               <div class="stat-value" id="stat-tampered">—</div>
               <div class="stat-label">Bị Giả Mạo</div>
@@ -83,7 +83,7 @@
           <!-- Log Chart -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">📈 Phân Bố Log Theo Cấp Độ (7 Ngày)</span>
+              <span class="card-title">Phân Bố Log Theo Cấp Độ (7 Ngày)</span>
             </div>
             <div class="chart-wrapper">
               <canvas id="chart-level"></canvas>
@@ -93,7 +93,7 @@
           <!-- Pie Chart -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">🥧 Tỷ Lệ Phân Loại Log</span>
+              <span class="card-title">Tỷ Lệ Phân Loại Log</span>
             </div>
             <div class="chart-wrapper">
               <canvas id="chart-pie"></canvas>
@@ -106,7 +106,7 @@
           <!-- Recent Logs -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">🕐 Log Gần Đây</span>
+              <span class="card-title">Log Gần Đây</span>
               <a href="/logs" class="btn btn-ghost btn-sm">Xem tất cả →</a>
             </div>
             <div id="recent-logs-list">
@@ -122,7 +122,7 @@
             <div class="blockchain-card mb-2" style="margin-bottom:1rem;">
               <div
                 style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--primary-light);margin-bottom:0.75rem;font-weight:600;">
-                ⛓️ Trạng Thái Blockchain</div>
+                Trạng Thái Blockchain</div>
               <div id="bc-detail" class="loading-overlay" style="min-height:120px;">
                 <div class="spinner"></div>
               </div>
@@ -131,26 +131,26 @@
             <!-- Quick Actions -->
             <div class="card">
               <div class="card-header">
-                <span class="card-title">⚡ Thao Tác Nhanh</span>
+                <span class="card-title">Thao Tác Nhanh</span>
               </div>
               <div style="display:flex;flex-direction:column;gap:0.75rem;">
                 <button onclick="window.location.href='/logs'" class="btn btn-primary"
                   style="width:100%;justify-content:center;">
-                  📋 Xem Danh Sách Log
+                  Xem Danh Sách Log
                 </button>
                 <button onclick="window.location.href='/logs?mode=verify'" class="btn btn-success"
                   style="width:100%;justify-content:center;">
-                  🔍 Verify Toàn Vẹn Log
+                  Verify Toàn Vẹn Log
                 </button>
                 <button onclick="window.location.href='/logs?mode=tamper'" class="btn btn-danger" id="btn-quick-tamper"
                   style="width:100%;justify-content:center;">
-                  🎭 Demo Giả Mạo Log
+                  Demo Giả Mạo Log
                 </button>
                 <button onclick="showSeedModal()" class="btn btn-ghost" id="btn-quick-seed" style="width:100%;justify-content:center;">
-                  ⚡ Tạo Dữ Liệu Mẫu
+                  Tạo Dữ Liệu Mẫu
                 </button>
                 <button onclick="window.location.href='/audit'" class="btn btn-ghost" style="width:100%;justify-content:center;">
-                  📜 Xem Audit Trail
+                  Xem Audit Trail
                 </button>
               </div>
             </div>
@@ -164,7 +164,7 @@
   <div class="modal-overlay" id="seed-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3>⚡ Tạo Dữ Liệu Log Mẫu</h3>
+        <h3>Tạo Dữ Liệu Log Mẫu</h3>
         <button onclick="closeSeedModal()" class="btn btn-ghost btn-sm">✕</button>
       </div>
       <div class="modal-body">
@@ -182,7 +182,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="closeSeedModal()" class="btn btn-ghost">Hủy</button>
-        <button onclick="seedData()" class="btn btn-primary" id="seed-btn">⚡ Tạo Ngay</button>
+        <button onclick="seedData()" class="btn btn-primary" id="seed-btn">Tạo Ngay</button>
       </div>
     </div>
   </div>
@@ -313,7 +313,6 @@
         if (!logs.length) {
           container.innerHTML = `
         <div class="empty-state">
-          <div class="empty-state-icon">📭</div>
           <div class="empty-state-title">Chưa có log nào</div>
           ${isAdmin ? '<button onclick="showSeedModal()" class="btn btn-primary btn-sm mt-2">Tạo log mẫu</button>' : ''}
         </div>`;
@@ -329,7 +328,7 @@
           <div class="flex items-center gap-1" style="flex:1;min-width:0;">
             ${getLevelBadge(log.level)}
             <span style="font-size:0.8rem;color:var(--text-primary);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(log.event_type)}</span>
-            ${log.is_tampered ? '<span class="badge badge-tampered">⚠️</span>' : ''}
+            ${log.is_tampered ? '<span class="badge badge-tampered">Bị giả mạo</span>' : ''}
           </div>
           <span style="font-size:0.7rem;color:var(--text-muted);flex-shrink:0;">${formatTimestamp(log.timestamp).split(',')[0]}</span>
         </div>
@@ -356,7 +355,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
           <div>
             <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Trạng Thái</div>
-            <div style="font-size:0.9rem;font-weight:700;color:var(--success);">🟢 Kết Nối</div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--success);">Đã Kết Nối</div>
           </div>
           <div>
             <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Block Hiện Tại</div>
@@ -380,7 +379,6 @@
         } else {
           el.innerHTML = `
         <div style="text-align:center;color:var(--danger);">
-          <div style="font-size:1.5rem;margin-bottom:0.5rem;">🔴</div>
           <div style="font-weight:600;">Blockchain Offline</div>
           <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;">Chạy: npm run node</div>
         </div>
@@ -403,17 +401,17 @@
       try {
         const res = await apiPost('/logs/seed');
         if (res.success) {
-          showToast(`✅ ${res.message}`, 'success');
+          showToast(res.message, 'success');
           closeSeedModal();
           await refreshDashboard();
         } else {
-          showToast('❌ ' + res.error, 'error');
+          showToast(res.error, 'error');
         }
       } catch (e) {
-        showToast('❌ Lỗi kết nối server', 'error');
+        showToast('Lỗi kết nối server', 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '⚡ Tạo Ngay';
+        btn.innerHTML = 'Tạo Ngay';
       }
     }
 
@@ -424,16 +422,16 @@
       try {
         const res = await apiPost('/logs/sync-blockchain');
         if (res.success) {
-          showToast(`⛓️ ${res.message}`, 'success');
+          showToast(res.message, 'success');
           await refreshDashboard();
         } else {
-          showToast('❌ ' + res.error, 'error');
+          showToast(res.error, 'error');
         }
       } catch (e) {
-        showToast('❌ Lỗi đồng bộ: ' + e.message, 'error');
+        showToast('Lỗi đồng bộ: ' + e.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '⛓️ Đồng bộ On-Chain';
+        btn.innerHTML = 'Đồng bộ On-Chain';
       }
     }
 

@@ -15,12 +15,12 @@
   <main class="main-content">
     <header class="page-header">
       <div>
-        <h1 class="page-title">📋 Danh Sách Log An Ninh Mạng</h1>
+        <h1 class="page-title">Danh Sách Log An Ninh Mạng</h1>
         <p class="page-subtitle">Quản lý và kiểm tra toàn bộ log được bảo vệ bằng Blockchain</p>
       </div>
       <div class="flex gap-1">
-        <button class="btn btn-ghost btn-sm" onclick="loadLogs()">🔄 Làm mới</button>
-        <button class="btn btn-primary btn-sm" id="btn-add-log" onclick="showAddLogModal()">➕ Thêm Log</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadLogs()">Làm mới</button>
+        <button class="btn btn-primary btn-sm" id="btn-add-log" onclick="showAddLogModal()">Thêm Log</button>
       </div>
     </header>
 
@@ -31,26 +31,26 @@
         <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
           <!-- Search -->
           <div class="search-box" style="flex:1;min-width:220px;">
-            <span class="search-icon">🔍</span>
+            <span class="search-icon" style="font-size:0.75rem;font-weight:700;">Tìm</span>
             <input type="text" id="search-input" class="form-input" placeholder="Tìm theo IP, mô tả, loại sự kiện..." oninput="debounceSearch()">
           </div>
           <!-- Level filter -->
           <select id="level-filter" class="form-select" style="width:150px;" onchange="loadLogs()">
             <option value="">Tất cả cấp độ</option>
-            <option value="CRITICAL">🔴 Critical</option>
-            <option value="ERROR">🟠 Error</option>
-            <option value="WARNING">🟡 Warning</option>
-            <option value="INFO">🔵 Info</option>
+            <option value="CRITICAL">Critical</option>
+            <option value="ERROR">Error</option>
+            <option value="WARNING">Warning</option>
+            <option value="INFO">Info</option>
           </select>
           <!-- Tamper filter -->
           <select id="tamper-filter" class="form-select" style="width:150px;" onchange="applyTamperFilter()">
             <option value="">Tất cả trạng thái</option>
             <option value="normal">✓ Nguyên vẹn</option>
-            <option value="tampered">⚠️ Đã giả mạo</option>
+            <option value="tampered">Đã giả mạo</option>
           </select>
           <!-- Batch actions -->
           <button class="btn btn-success btn-sm" onclick="verifyAll()" id="verify-all-btn">
-            🔍 Verify Tất Cả
+            Verify Tất Cả
           </button>
         </div>
       </div>
@@ -59,7 +59,7 @@
       <div class="card" style="padding:0;">
         <!-- Table header with count -->
         <div class="flex items-center justify-between" style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);">
-          <span class="card-title">📊 <span id="log-count">—</span> Bản ghi</span>
+          <span class="card-title"><span id="log-count">—</span> Bản ghi</span>
           <div class="flex gap-1">
             <span id="pagination-info" style="font-size:0.75rem;color:var(--text-muted);align-self:center;"></span>
           </div>
@@ -109,7 +109,7 @@
 <div class="modal-overlay" id="add-log-modal">
   <div class="modal">
     <div class="modal-header">
-      <h3>➕ Thêm Log Mới</h3>
+      <h3>Thêm Log Mới</h3>
       <button onclick="closeAddLogModal()" class="btn btn-ghost btn-sm">✕</button>
     </div>
     <div class="modal-body">
@@ -166,7 +166,7 @@
     </div>
     <div class="modal-footer">
       <button onclick="closeAddLogModal()" class="btn btn-ghost">Hủy</button>
-      <button onclick="submitAddLog()" class="btn btn-primary" id="submit-log-btn">💾 Lưu & Ghi Blockchain</button>
+      <button onclick="submitAddLog()" class="btn btn-primary" id="submit-log-btn">Lưu & Ghi Blockchain</button>
     </div>
   </div>
 </div>
@@ -175,12 +175,12 @@
 <div class="modal-overlay" id="tamper-modal">
   <div class="modal">
     <div class="modal-header">
-      <h3 style="color:var(--danger);">🎭 Mô Phỏng Giả Mạo Log</h3>
+      <h3 style="color:var(--danger);">Mô Phỏng Giả Mạo Log</h3>
       <button onclick="closeTamperModal()" class="btn btn-ghost btn-sm">✕</button>
     </div>
     <div class="modal-body">
       <div style="background:var(--danger-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-md);padding:1rem;margin-bottom:1rem;">
-        <div style="font-weight:600;color:var(--danger-light);margin-bottom:0.5rem;">⚠️ Cảnh Báo Demo</div>
+        <div style="font-weight:600;color:var(--danger-light);margin-bottom:0.5rem;">Lưu ý Demo</div>
         <div style="font-size:0.8rem;color:var(--text-secondary);">
           Hành động này mô phỏng kẻ tấn công đã chỉnh sửa log trong database. Hash trên Blockchain sẽ không thay đổi, cho phép phát hiện giả mạo.
         </div>
@@ -202,7 +202,7 @@
     </div>
     <div class="modal-footer">
       <button onclick="closeTamperModal()" class="btn btn-ghost">Hủy</button>
-      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">🎭 Thực Hiện Giả Mạo</button>
+      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">Thực Hiện Giả Mạo</button>
     </div>
   </div>
 </div>
@@ -233,10 +233,10 @@ if (currentUser) {
   const banner = document.getElementById('mode-banner');
   if (mode === 'verify') {
     banner.style.display = 'block';
-    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.06);font-size:0.82rem;color:var(--text-secondary);">🔍 <strong style="color:var(--success-light);">Chế độ Kiểm Tra Toàn Vẹn:</strong> Nhấn nút <strong>🔍</strong> trên từng dòng hoặc <strong>Verify Tất Cả</strong> để đối chiếu hash DB với Blockchain.</div>`;
+    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.06);font-size:0.82rem;color:var(--text-secondary);"><strong style="color:var(--success-light);">Chế độ Kiểm Tra Toàn Vẹn:</strong> Nhấn nút <strong>Verify</strong> trên từng dòng hoặc <strong>Verify Tất Cả</strong> để đối chiếu hash DB với Blockchain.</div>`;
   } else if (mode === 'tamper') {
     banner.style.display = 'block';
-    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(239,68,68,0.35);background:rgba(239,68,68,0.06);font-size:0.82rem;color:var(--text-secondary);">🎭 <strong style="color:var(--danger-light);">Chế độ Mô Phỏng Giả Mạo (Admin):</strong> Nhấn nút <strong>🎭</strong> để giả lập sửa dữ liệu DB, sau đó nhấn <strong>🔍</strong> để kiểm chứng Blockchain phát hiện giả mạo.</div>`;
+    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(239,68,68,0.35);background:rgba(239,68,68,0.06);font-size:0.82rem;color:var(--text-secondary);"><strong style="color:var(--danger-light);">Chế độ Mô Phỏng Giả Mạo (Admin):</strong> Nhấn nút <strong>Giả mạo</strong> để giả lập sửa dữ liệu DB, sau đó nhấn <strong>Verify</strong> để kiểm chứng Blockchain phát hiện giả mạo.</div>`;
   }
   loadBlockchainStatus();
   loadLogs();
@@ -267,7 +267,7 @@ async function loadLogs() {
     updatePagination();
 
     if (!logs.length) {
-      tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-title">Không tìm thấy log nào</div></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-state-title">Không tìm thấy log nào</div></div></td></tr>`;
       return;
     }
 
@@ -297,18 +297,18 @@ async function loadLogs() {
         <td>${getTamperedBadge(log.is_tampered)}</td>
         <td>
           <div class="flex gap-1" style="justify-content:center;flex-wrap:nowrap;">
-            <button class="btn btn-ghost btn-sm" onclick="window.location.href='/detail/${encodeURIComponent(log.id)}'" title="Xem chi tiết">👁️</button>
-            <button class="btn btn-success btn-sm" onclick="verifyLog('${escapeHtml(log.id)}', this)" title="Verify toàn vẹn">🔍</button>
+            <button class="btn btn-ghost btn-sm" onclick="window.location.href='/detail/${encodeURIComponent(log.id)}'" title="Xem chi tiết">Chi tiết</button>
+            <button class="btn btn-success btn-sm" onclick="verifyLog('${escapeHtml(log.id)}', this)" title="Verify toàn vẹn">Verify</button>
             ${isAdmin ? (!log.is_tampered
-              ? `<button class="btn btn-danger btn-sm" onclick="openTamperModal('${escapeHtml(log.id)}')" title="Mô phỏng giả mạo">🎭</button>`
-              : `<button class="btn btn-warning btn-sm" onclick="restoreLog('${escapeHtml(log.id)}', this)" title="Khôi phục">↩️</button>`) : ''}
+              ? `<button class="btn btn-danger btn-sm" onclick="openTamperModal('${escapeHtml(log.id)}')" title="Mô phỏng giả mạo">Giả mạo</button>`
+              : `<button class="btn btn-warning btn-sm" onclick="restoreLog('${escapeHtml(log.id)}', this)" title="Khôi phục">Khôi phục</button>`) : ''}
           </div>
         </td>
       </tr>
     `).join('');
 
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div>❌ Lỗi tải dữ liệu: ${escapeHtml(e.message)}</div></div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div>Lỗi tải dữ liệu: ${escapeHtml(e.message)}</div></div></td></tr>`;
   }
 }
 
@@ -353,14 +353,14 @@ async function verifyLog(logId, btn) {
     const d = res.data;
 
     if (d.isIntact) {
-      showToast(`✅ Log ${logId.substring(0, 12)}... NGUYÊN VẸN`, 'success');
+      showToast(`Log ${logId.substring(0, 12)}... NGUYÊN VẸN`, 'success');
     } else {
-      showToast(`🚨 Log ${logId.substring(0, 12)}... ĐÃ BỊ SỬA ĐỔI!`, 'error', 6000);
+      showToast(`Log ${logId.substring(0, 12)}... ĐÃ BỊ SỬA ĐỔI!`, 'error', 6000);
     }
 
     loadLogs(); // Refresh to show updated status
   } catch(e) {
-    showToast('❌ Lỗi verify: ' + e.message, 'error');
+    showToast('Lỗi verify: ' + e.message, 'error');
   } finally {
     btn.innerHTML = originalText;
     btn.disabled = false;
@@ -383,12 +383,12 @@ async function verifyAll() {
       else tampered++;
     }
 
-    showToast(`✅ Kết quả: ${intact} nguyên vẹn, ${tampered} bị sửa đổi`, tampered > 0 ? 'error' : 'success', 6000);
+    showToast(`Kết quả: ${intact} nguyên vẹn, ${tampered} bị sửa đổi`, tampered > 0 ? 'error' : 'success', 6000);
     loadLogs();
   } catch(e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   } finally {
-    btn.innerHTML = '🔍 Verify Tất Cả';
+    btn.innerHTML = 'Verify Tất Cả';
     btn.disabled = false;
   }
 }
@@ -419,16 +419,16 @@ async function submitTamper() {
     });
 
     if (res.success) {
-      showToast('🎭 Đã giả mạo log! Hãy nhấn Verify để phát hiện.', 'warning', 6000);
+      showToast('Đã giả mạo log. Nhấn Verify để phát hiện.', 'warning', 6000);
       closeTamperModal();
       loadLogs();
     } else {
-      showToast('❌ ' + res.error, 'error');
+      showToast(res.error, 'error');
     }
   } catch(e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   } finally {
-    btn.innerHTML = '🎭 Thực Hiện Giả Mạo';
+    btn.innerHTML = 'Thực Hiện Giả Mạo';
     btn.disabled = false;
   }
 }
@@ -442,10 +442,10 @@ async function restoreLog(logId, btn) {
 
   try {
     const res = await apiPost(`/logs/${logId}/restore`);
-    showToast(res.success ? '✅ Đã khôi phục log' : '❌ ' + res.error, res.success ? 'success' : 'error');
+    showToast(res.success ? 'Đã khôi phục log' : res.error, res.success ? 'success' : 'error');
     loadLogs();
   } catch(e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   }
 }
 
@@ -478,16 +478,16 @@ async function submitAddLog() {
     });
 
     if (res.success) {
-      showToast(`✅ Log đã được tạo và ghi lên Blockchain!`, 'success');
+      showToast('Log đã được tạo và ghi lên Blockchain', 'success');
       closeAddLogModal();
       loadLogs();
     } else {
-      showToast('❌ ' + res.error, 'error');
+      showToast(res.error, 'error');
     }
   } catch(e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   } finally {
-    btn.innerHTML = '💾 Lưu & Ghi Blockchain';
+    btn.innerHTML = 'Lưu & Ghi Blockchain';
     btn.disabled = false;
   }
 }

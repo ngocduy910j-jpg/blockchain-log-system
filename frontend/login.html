@@ -82,7 +82,7 @@
   <div class="login-wrapper">
     <div class="card login-card">
       <div class="brand-badge">
-        <div class="brand-icon">🔐</div>
+        <div class="brand-icon" style="font-size:1.1rem;font-weight:800;letter-spacing:0.05em;">BL</div>
         <div>
           <div style="font-size:1.25rem;font-weight:800;color:var(--text-primary);">BlockLog Guard</div>
           <div style="font-size:0.7rem;letter-spacing:0.12em;color:var(--primary-light);font-weight:600;">BLOCKCHAIN LOG INTEGRITY</div>
@@ -90,8 +90,8 @@
       </div>
 
       <div class="auth-tabs">
-        <button type="button" class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">🔑 Đăng Nhập</button>
-        <button type="button" class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">📝 Đăng Ký</button>
+        <button type="button" class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Đăng Nhập</button>
+        <button type="button" class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Đăng Ký</button>
       </div>
 
       <!-- Login Form -->
@@ -113,7 +113,7 @@
         <div id="login-error" class="auth-error"></div>
 
         <button type="submit" id="login-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;">
-          🔑 Đăng Nhập
+          Đăng Nhập
         </button>
       </form>
 
@@ -162,7 +162,7 @@
         <div id="register-error" class="auth-error"></div>
 
         <button type="submit" id="register-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;">
-          ✨ Đăng Ký & Vào Hệ Thống
+          Đăng Ký Tài Khoản
         </button>
       </form>
 
@@ -194,12 +194,12 @@
       try {
         const res = await apiGet('/blockchain/status');
         if (res.data.connected) {
-          el.innerHTML = `<span style="color:var(--success);font-weight:600;">🟢 Online (Block #${res.data.blockNumber})</span>`;
+          el.innerHTML = `<span style="color:var(--success);font-weight:600;">Online (Block #${res.data.blockNumber})</span>`;
         } else {
-          el.innerHTML = `<span style="color:var(--warning);font-weight:600;">🟡 Chế độ DB (Blockchain Offline)</span>`;
+          el.innerHTML = `<span style="color:var(--warning);font-weight:600;">Chế độ DB (Blockchain Offline)</span>`;
         }
       } catch {
-        el.innerHTML = `<span style="color:var(--danger);">🔴 Không thể kết nối</span>`;
+        el.innerHTML = `<span style="color:var(--danger);">Không thể kết nối</span>`;
       }
     }
 
@@ -229,7 +229,7 @@
         errBox.style.display = 'block';
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '🔑 Đăng Nhập';
+        btn.innerHTML = 'Đăng Nhập';
       }
     }
 
@@ -276,7 +276,7 @@
         errBox.style.display = 'block';
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '✨ Đăng Ký & Vào Hệ Thống';
+        btn.innerHTML = 'Đăng Ký Tài Khoản';
       }
     }
 

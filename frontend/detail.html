@@ -72,13 +72,13 @@
       </div>
       <div class="flex gap-1">
         <button class="btn btn-success" id="verify-btn" onclick="verifyIntegrity()">
-          🔍 Kiểm Tra Toàn Vẹn
+          Kiểm Tra Toàn Vẹn
         </button>
         <button class="btn btn-danger btn-sm" id="tamper-btn" onclick="openTamperModal()" style="display:none;">
-          🎭 Giả Mạo (Demo)
+          Giả Mạo (Demo)
         </button>
         <button class="btn btn-warning btn-sm" id="restore-btn" onclick="restoreLogDetail()" style="display:none;">
-          ↩️ Khôi Phục Log
+          Khôi Phục Log
         </button>
       </div>
     </header>
@@ -97,7 +97,7 @@
           <!-- Log Details Card -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">📋 Thông Tin Log</span>
+              <span class="card-title">Thông Tin Log</span>
               <span id="log-timestamp-badge" style="font-size:0.75rem;color:var(--text-muted);"></span>
             </div>
             <div class="detail-grid" id="log-detail-grid">
@@ -114,7 +114,7 @@
           <div>
             <div class="blockchain-card" style="margin-bottom:1rem;">
               <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--primary-light);margin-bottom:1rem;font-weight:600;">
-                ⛓️ Thông Tin Blockchain
+                Thông Tin Blockchain
               </div>
               <div id="bc-info-grid">
                 <div class="loading-overlay" style="min-height:100px;"><div class="spinner"></div></div>
@@ -124,8 +124,8 @@
             <!-- Hash SHA-256 -->
             <div class="card">
               <div class="card-header">
-                <span class="card-title">🔑 SHA-256 Hash</span>
-                <button onclick="copyHash()" class="btn btn-ghost btn-sm">📋 Copy</button>
+                <span class="card-title">SHA-256 Hash</span>
+                <button onclick="copyHash()" class="btn btn-ghost btn-sm">Copy</button>
               </div>
               <div>
                 <div class="detail-label" style="margin-bottom:6px;">Hash Được Lưu (Khi Tạo)</div>
@@ -146,7 +146,7 @@
           <!-- Hash Comparison -->
           <div class="card" style="margin-top:1rem;">
             <div class="card-header">
-              <span class="card-title">🔬 So Sánh Hash Chi Tiết</span>
+              <span class="card-title">So Sánh Hash Chi Tiết</span>
             </div>
             <div class="hash-compare" id="hash-compare-grid">
               <!-- Injected by JS -->
@@ -159,7 +159,7 @@
           <!-- Raw Data -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">🗂️ Dữ Liệu Thô</span>
+              <span class="card-title">Dữ Liệu Thô</span>
               <button onclick="toggleRawData()" class="btn btn-ghost btn-sm" id="raw-toggle-btn">Hiển thị</button>
             </div>
             <div id="raw-data-content" style="display:none;">
@@ -173,11 +173,10 @@
           <!-- Verify History -->
           <div class="card">
             <div class="card-header">
-              <span class="card-title">🕐 Lịch Sử Kiểm Tra</span>
+              <span class="card-title">Lịch Sử Kiểm Tra</span>
             </div>
             <div id="verify-history">
               <div class="empty-state" style="padding:2rem;">
-                <div class="empty-state-icon">🔍</div>
                 <div class="empty-state-title">Chưa có lịch sử</div>
                 <div style="font-size:0.75rem;color:var(--text-muted);">Nhấn "Kiểm Tra Toàn Vẹn" để bắt đầu</div>
               </div>
@@ -189,7 +188,7 @@
         <div id="tamper-info-card" style="display:none;margin-top:1.25rem;">
           <div class="card" style="border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.03);">
             <div class="card-header">
-              <span class="card-title" style="color:var(--danger);">⚠️ Thông Tin Giả Mạo</span>
+              <span class="card-title" style="color:var(--danger);">Thông Tin Giả Mạo</span>
             </div>
             <div class="detail-grid" id="tamper-info-grid"></div>
           </div>
@@ -203,21 +202,21 @@
 <div class="modal-overlay" id="tamper-modal">
   <div class="modal">
     <div class="modal-header">
-      <h3 style="color:var(--danger);">🎭 Mô Phỏng Giả Mạo</h3>
+      <h3 style="color:var(--danger);">Mô Phỏng Giả Mạo</h3>
       <button onclick="closeTamperModal()" class="btn btn-ghost btn-sm">✕</button>
     </div>
     <div class="modal-body">
       <div style="background:var(--danger-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-md);padding:1rem;margin-bottom:1rem;">
         <p style="font-size:0.8rem;color:var(--text-secondary);">
-          🎭 <strong style="color:var(--danger-light);">Kịch bản:</strong> Kẻ tấn công đã xâm nhập database và chỉnh sửa nội dung log để xóa bằng chứng. 
+          <strong style="color:var(--danger-light);">Kịch bản:</strong> Kẻ tấn công đã xâm nhập database và chỉnh sửa nội dung log để xóa bằng chứng. 
           Blockchain sẽ phát hiện hành vi này vì hash đã thay đổi.
         </p>
       </div>
       <div class="form-group">
         <label class="form-label">Phương Thức Giả Mạo</label>
         <select id="detail-tamper-type" class="form-select">
-          <option value="modify">✏️ Chỉnh sửa mô tả log</option>
-          <option value="delete_field">🗑️ Làm hỏng nội dung</option>
+          <option value="modify">Chỉnh sửa mô tả log</option>
+          <option value="delete_field">Làm hỏng nội dung</option>
         </select>
       </div>
       <div class="form-group">
@@ -227,7 +226,7 @@
     </div>
     <div class="modal-footer">
       <button onclick="closeTamperModal()" class="btn btn-ghost">Hủy</button>
-      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">🎭 Thực Hiện</button>
+      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">Thực Hiện</button>
     </div>
   </div>
 </div>
@@ -282,7 +281,7 @@ function renderLogDetail(log) {
   document.getElementById('log-description').textContent = log.description;
   
   const tamperedBadge = log.is_tampered ? 
-    `<span class="badge badge-tampered">⚠️ ĐÃ BỊ GIẢ MẠO</span>` : 
+    `<span class="badge badge-tampered">ĐÃ BỊ GIẢ MẠO</span>` : 
     `<span class="badge badge-success">✓ Nguyên vẹn</span>`;
   document.getElementById('tamper-status-badge').innerHTML = tamperedBadge;
 
@@ -345,7 +344,7 @@ function renderBlockchainInfo(log) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
         <div>
           <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Trạng Thái</div>
-          <div style="font-weight:700;color:var(--success);">✅ Đã Ghi</div>
+          <div style="font-weight:700;color:var(--success);">Đã Ghi</div>
         </div>
         <div>
           <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Block</div>
@@ -364,7 +363,6 @@ function renderBlockchainInfo(log) {
   } else {
     el.innerHTML = `
       <div style="text-align:center;color:var(--text-muted);padding:1rem;">
-        <div style="font-size:1.5rem;margin-bottom:0.5rem;">⛓️</div>
         <div style="font-size:0.8rem;">Chưa ghi lên Blockchain</div>
         <div style="font-size:0.72rem;margin-top:4px;color:var(--text-muted);">Kiểm tra kết nối Hardhat node</div>
       </div>
@@ -388,7 +386,7 @@ async function verifyIntegrity() {
     const isIntact = d.isIntact;
     document.getElementById('verify-result-card').innerHTML = `
       <div class="verify-result ${isIntact ? 'intact' : 'tampered'}">
-        <div class="verify-icon">${isIntact ? '✅' : '🚨'}</div>
+        <div class="verify-icon">${isIntact ? '✓' : '!'}</div>
         <div>
           <div class="verify-title">${isIntact ? 'LOG NGUYÊN VẸN' : 'PHÁT HIỆN GIẢ MẠO!'}</div>
           <div style="font-size:0.85rem;color:var(--text-secondary);margin-top:4px;">${escapeHtml(d.message)}</div>
@@ -405,29 +403,29 @@ async function verifyIntegrity() {
 
     document.getElementById('hash-compare-grid').innerHTML = `
       <div class="hash-box ${match ? 'match' : 'mismatch'}">
-        <div class="hash-label">🗄️ Hash Hiện Tại (Database)</div>
+        <div class="hash-label">Hash Hiện Tại (Database)</div>
         <div class="hash-val">${dbHash}</div>
-        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✅ Khớp với Blockchain</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">❌ KHÔNG KHỚP!</div>'}
+        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✓ Khớp với Blockchain</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">✕ KHÔNG KHỚP</div>'}
       </div>
       <div class="hash-box ${match ? 'match' : 'mismatch'}">
-        <div class="hash-label">⛓️ Hash Trên Blockchain (Bất Biến)</div>
+        <div class="hash-label">Hash Trên Blockchain (Bất Biến)</div>
         <div class="hash-val">${bcHash}</div>
-        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✅ Khớp với Database</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">⚠️ Hash gốc - không bị thay đổi</div>'}
+        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✓ Khớp với Database</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">Hash gốc - không bị thay đổi</div>'}
       </div>
     `;
 
     // Scroll to result
     document.getElementById('verify-result-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-    if (isIntact) showToast('✅ Log nguyên vẹn - Hash khớp Blockchain!', 'success');
-    else showToast('🚨 Phát hiện giả mạo! Hash không khớp!', 'error', 8000);
+    if (isIntact) showToast('Log nguyên vẹn - Hash khớp Blockchain', 'success');
+    else showToast('Phát hiện giả mạo - Hash không khớp!', 'error', 8000);
 
     // Reload verify history
     loadLogDetail();
   } catch(e) {
-    showToast('❌ Lỗi verify: ' + e.message, 'error');
+    showToast('Lỗi verify: ' + e.message, 'error');
   } finally {
-    btn.innerHTML = '🔍 Kiểm Tra Toàn Vẹn';
+    btn.innerHTML = 'Kiểm Tra Toàn Vẹn';
     btn.disabled = false;
   }
 }
@@ -443,7 +441,7 @@ function renderVerifyHistory(history) {
       <div style="flex:1;">
         <div class="flex items-center justify-between">
           <span style="font-size:0.8rem;font-weight:600;color:${h.is_intact ? 'var(--success)' : 'var(--danger)'};">
-            ${h.is_intact ? '✅ Nguyên vẹn' : '🚨 Phát hiện giả mạo'}
+            ${h.is_intact ? '✓ Nguyên vẹn' : 'Phát hiện giả mạo'}
           </span>
           <span style="font-size:0.7rem;color:var(--text-muted);">${formatTimestamp(h.verified_at)}</span>
         </div>
@@ -471,16 +469,16 @@ async function submitTamper() {
     });
 
     if (res.success) {
-      showToast('🎭 Đã giả mạo! Hãy nhấn "Kiểm Tra Toàn Vẹn" để phát hiện.', 'warning', 8000);
+      showToast('Đã giả mạo. Nhấn "Kiểm Tra Toàn Vẹn" để phát hiện.', 'warning', 8000);
       closeTamperModal();
       await loadLogDetail();
     } else {
-      showToast('❌ ' + res.error, 'error');
+      showToast(res.error, 'error');
     }
   } catch(e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   } finally {
-    btn.innerHTML = '🎭 Thực Hiện';
+    btn.innerHTML = 'Thực Hiện';
     btn.disabled = false;
   }
 }
@@ -493,20 +491,20 @@ async function restoreLogDetail() {
   try {
     const res = await apiPost(`/logs/${LOG_ID}/restore`);
     if (res.success) {
-      showToast('✅ Đã khôi phục log về trạng thái ban đầu', 'success');
+      showToast('Đã khôi phục log về trạng thái ban đầu', 'success');
       await loadLogDetail();
     } else {
-      showToast('❌ ' + res.error, 'error');
+      showToast(res.error, 'error');
     }
   } catch (e) {
-    showToast('❌ Lỗi: ' + e.message, 'error');
+    showToast('Lỗi: ' + e.message, 'error');
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '↩️ Khôi Phục Log';
+    btn.innerHTML = 'Khôi Phục Log';
   }
 }
 
-// ==================== UTILS ====================
+// Utils
 function toggleRawData() {
   rawDataVisible = !rawDataVisible;
   document.getElementById('raw-data-content').style.display = rawDataVisible ? 'block' : 'none';
@@ -516,7 +514,7 @@ function toggleRawData() {
 
 function copyHash() {
   const hash = document.getElementById('stored-hash').textContent;
-  navigator.clipboard.writeText(hash).then(() => showToast('📋 Đã copy hash!', 'success', 2000));
+  navigator.clipboard.writeText(hash).then(() => showToast('Đã copy hash', 'success', 2000));
 }
 </script>
 </body>

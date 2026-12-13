@@ -5,7 +5,7 @@ const { loadEnvFile } = require("./auth");
 
 loadEnvFile();
 
-// ==================== LOAD DEPLOYMENT CONFIG ====================
+// Load deployment config
 let deploymentConfig = null;
 let contract = null;
 let provider = null;
@@ -18,7 +18,7 @@ function loadDeploymentConfig() {
   const configPath = path.join(__dirname, "config/deployment.json");
   if (!fs.existsSync(configPath)) {
     console.warn(
-      "⚠️  Chưa có deployment.json - chạy 'npm run deploy' trước!"
+      "Chưa có deployment.json - chạy 'npm run deploy' trước."
     );
     return null;
   }
@@ -41,14 +41,14 @@ async function initBlockchain() {
 
     // Test kết nối
     const network = await provider.getNetwork();
-    console.log(`🔗 Kết nối Blockchain thành công! Network: ${network.name}, ChainId: ${network.chainId}`);
+    console.log(`Kết nối Blockchain thành công. Network: ${network.name}, ChainId: ${network.chainId}`);
 
     // Lấy signer (account đầu tiên của hardhat node)
     const privateKey =
       process.env.PRIVATE_KEY ||
       "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // hardhat account #0
     signer = new ethers.Wallet(privateKey, provider);
-    console.log(`📌 Signer address: ${signer.address}`);
+    console.log(`Signer address: ${signer.address}`);
 
     // Khởi tạo contract instance
     contract = new ethers.Contract(
@@ -57,10 +57,10 @@ async function initBlockchain() {
       signer
     );
 
-    console.log(`📜 Contract address: ${deploymentConfig.contractAddress}`);
+    console.log(`Contract address: ${deploymentConfig.contractAddress}`);
     return true;
   } catch (error) {
-    console.error("❌ Lỗi kết nối blockchain:", error.message);
+    console.error("Lỗi kết nối blockchain:", error.message);
     return false;
   }
 }
@@ -79,15 +79,12 @@ async function storeHashOnBlockchain(logId, hashHex) {
   // Chuyển hash hex string sang bytes32
   const hashBytes32 = ethers.zeroPadValue("0x" + hashHex, 32);
 
-  console.log(`⛓️  Đang ghi hash lên blockchain...`);
-  console.log(`   LogID: ${logId}`);
-  console.log(`   Hash: ${hashBytes32}`);
+  console.log(`Đang ghi hash lên blockchain (${logId}): ${hashBytes32}`);
 
   const tx = await contract.storeLogHash(logId, hashBytes32);
   const receipt = await tx.wait();
 
-  console.log(`✅ Ghi thành công! TX Hash: ${receipt.hash}`);
-  console.log(`   Block Number: ${receipt.blockNumber}`);
+  console.log(`Ghi thành công. TX Hash: ${receipt.hash}, Block: ${receipt.blockNumber}`);
 
   return {
     txHash: receipt.hash,

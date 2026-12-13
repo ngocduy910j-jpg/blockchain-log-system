@@ -205,10 +205,10 @@ async function initDatabase() {
         SCHEMA_STATEMENTS.map((sql) => ({ sql })),
         "write"
       );
-      console.log("✅ Đã kết nối & khởi tạo Turso Cloud SQLite:", TURSO_DATABASE_URL);
+      console.log("Đã kết nối & khởi tạo Turso Cloud SQLite:", TURSO_DATABASE_URL);
     } else {
       client.exec(SCHEMA_STATEMENTS.join(";\n") + ";");
-      console.log("✅ Database SQLite local đã khởi tạo thành công tại:", DB_PATH);
+      console.log("Database SQLite local đã khởi tạo thành công tại:", DB_PATH);
     }
   })();
 
@@ -228,7 +228,7 @@ function getStorageInfo() {
   };
 }
 
-// ==================== USER OPERATIONS ====================
+// User operations
 
 const userOps = {
   getAll: () =>
@@ -267,7 +267,7 @@ const userOps = {
     dbRun(`UPDATE users SET is_active = @is_active WHERE id = @id`, data),
 };
 
-// ==================== LOG OPERATIONS ====================
+// Log operations
 
 const logOps = {
   insert: (data) =>
@@ -431,7 +431,7 @@ async function deleteLogSafe(logId) {
   return tx(logId);
 }
 
-// ==================== VERIFY HISTORY ====================
+// Verify history
 
 const verifyOps = {
   insert: (data) =>
@@ -457,7 +457,7 @@ const verifyOps = {
     `),
 };
 
-// ==================== AUDIT TRAIL ====================
+// Audit trail
 
 const auditOps = {
   insert: (data) =>
@@ -471,7 +471,7 @@ const auditOps = {
     dbAll(`SELECT * FROM audit_trail ORDER BY performed_at DESC, id DESC LIMIT 100`),
 };
 
-// ==================== DEFAULT USERS SEED ====================
+// Default users seed
 
 const DEFAULT_USERS = [
   {
@@ -517,7 +517,7 @@ async function ensureDefaultUsers() {
     }
   }
   if (created > 0) {
-    console.log(`👤 Đã khởi tạo ${created} tài khoản mẫu (admin, analyst, auditor)`);
+    console.log(`Đã khởi tạo ${created} tài khoản mẫu (admin, analyst, auditor)`);
   }
   return created;
 }

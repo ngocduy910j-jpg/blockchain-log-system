@@ -67,14 +67,14 @@ async function waitForRpc(timeoutMs = 30000) {
 }
 
 async function main() {
-  console.log("🚀 [Render Startup] Khởi động Hardhat Blockchain Node + Deploy + Backend...");
+  console.log("[Startup] Khởi động Hardhat Blockchain Node + Deploy + Backend...");
 
   const artifactPath = path.join(
     ROOT_DIR,
     "artifacts/contracts/LogIntegrity.sol/LogIntegrity.json"
   );
   if (!fs.existsSync(artifactPath)) {
-    console.log("🔨 Chưa có artifacts, đang compile Smart Contract...");
+    console.log("Chưa có artifacts, đang compile Smart Contract...");
     await runCommand(NPX_CMD, ["hardhat", "compile"]);
   }
 
@@ -93,7 +93,7 @@ async function main() {
   let serverProc = null;
 
   const shutdown = (signal) => {
-    console.log(`\n🛑 Nhận tín hiệu ${signal}, đang dừng tiến trình...`);
+    console.log(`\nNhận tín hiệu ${signal}, đang dừng tiến trình...`);
     if (serverProc && !serverProc.killed) serverProc.kill(signal);
     if (hardhatProc && !hardhatProc.killed) hardhatProc.kill(signal);
     process.exit(0);
@@ -103,18 +103,18 @@ async function main() {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   hardhatProc.on("exit", (code) => {
-    console.warn(`⚠️ Hardhat node đã thoát với mã ${code}`);
+    console.warn(`Hardhat node đã thoát với mã ${code}`);
     if (serverProc && !serverProc.killed) serverProc.kill("SIGTERM");
     process.exit(code || 1);
   });
 
   // 2. Đợi RPC node sẵn sàng rồi deploy contract
   await waitForRpc(30000);
-  console.log("📜 Hardhat RPC đã sẵn sàng, tiến hành deploy Smart Contract...");
+  console.log("Hardhat RPC đã sẵn sàng, tiến hành deploy Smart Contract...");
   await runCommand(NPX_CMD, ["hardhat", "run", "scripts/deploy.js", "--network", "localhost"]);
 
   // 3. Khởi động Express server trên process.env.PORT
-  console.log("🌐 Đang khởi động Web Server...");
+  console.log("Đang khởi động Web Server...");
   serverProc = spawn(process.execPath, [path.join(ROOT_DIR, "backend/server.js")], {
     cwd: ROOT_DIR,
     stdio: "inherit",
@@ -128,6 +128,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("❌ Lỗi khởi động Render:", err);
+  console.error("Lỗi khởi động server:", err);
   process.exit(1);
 });
