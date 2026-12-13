@@ -3,6 +3,7 @@ const cors = require("cors");
 const path = require("path");
 const {
   initDatabase,
+  getStorageInfo,
   userOps,
   logOps,
   verifyOps,
@@ -50,9 +51,12 @@ app.use((req, res, next) => {
 // ==================== HEALTH & BLOCKCHAIN ====================
 
 app.get("/api/health", (req, res) => {
+  const storage = getStorageInfo();
   res.json({
     success: true,
     status: "ok",
+    storageType: storage.type,
+    persistentOnCloud: storage.persistentOnCloud,
     timestamp: new Date().toISOString(),
   });
 });
@@ -73,10 +77,105 @@ app.get("/api/blockchain/status", async (req, res) => {
 // ==================== AUTHENTICATION & USERS ====================
 
 /**
+ * POST /api/auth/register
+ * Đăng ký tài khoản mới (tự động gán vai trò ANALYST hoặc AUDITOR, không cho tự đăng ký ADMIN)
+ */
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { username, password, full_name, email, role } = req.body || {};
+
+    if (!username || !password || !full_name) {
+      return res.status(400).json({
+        success: false,
+        error: "Vui lòng điền đầy đủ họ tên, tên đăng nhập và mật khẩu",
+      });
+    }
+
+    const cleanUsername = String(username).trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{3,32}$/.test(cleanUsername)) {
+      return res.status(400).json({
+        success: false,
+        error: "Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ, số và _ . -",
+      });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        error: "Mật khẩu phải có ít nhất 6 ký tự",
+      });
+    }
+
+    const requestedRole = role ? String(role).toUpperCase() : "ANALYST";
+    if (requestedRole === "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        error: "Không thể tự đăng ký vai trò ADMIN",
+      });
+    }
+
+    const safeRole = ["ANALYST", "AUDITOR"].includes(requestedRole)
+      ? requestedRole
+      : "ANALYST";
+
+    const existing = await userOps.getByUsername(cleanUsername);
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        error: "Tên đăng nhập này đã được sử dụng",
+      });
+    }
+
+    const info = await userOps.insert({
+      username: cleanUsername,
+      password_hash: hashPassword(password),
+      full_name: String(full_name).trim(),
+      email: email ? String(email).trim() : null,
+      role: safeRole,
+      is_active: 1,
+    });
+
+    const createdUser = await userOps.getByUsername(cleanUsername);
+    const userId = createdUser ? createdUser.id : info.lastInsertRowid;
+
+    await userOps.updateLastLogin(userId);
+    const token = signToken({
+      sub: userId,
+      username: cleanUsername,
+      role: safeRole,
+    });
+
+    await auditOps.insert({
+      action: "USER_REGISTERED",
+      log_id: null,
+      details: JSON.stringify({ role: safeRole }),
+      performed_by: `${cleanUsername} (${safeRole})`,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Đăng ký tài khoản thành công",
+      data: {
+        token,
+        user: {
+          id: userId,
+          username: cleanUsername,
+          full_name: String(full_name).trim(),
+          email: email ? String(email).trim() : null,
+          role: safeRole,
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
  * POST /api/auth/login
  * Đăng nhập và trả về JWT token
  */
-app.post("/api/auth/login", (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
   try {
     const { username, password } = req.body || {};
     if (!username || !password) {
@@ -86,7 +185,7 @@ app.post("/api/auth/login", (req, res) => {
       });
     }
 
-    const user = userOps.getByUsername.get(String(username).trim());
+    const user = await userOps.getByUsername(String(username).trim().toLowerCase());
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({
         success: false,
@@ -101,14 +200,14 @@ app.post("/api/auth/login", (req, res) => {
       });
     }
 
-    userOps.updateLastLogin.run(user.id);
+    await userOps.updateLastLogin(user.id);
     const token = signToken({
       sub: user.id,
       username: user.username,
       role: user.role,
     });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "USER_LOGIN",
       log_id: null,
       details: JSON.stringify({ role: user.role }),
@@ -146,9 +245,9 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
  * GET /api/users
  * Danh sách tài khoản (chỉ ADMIN)
  */
-app.get("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.get("/api/users", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
-    const users = userOps.getAll.all();
+    const users = await userOps.getAll();
     res.json({ success: true, data: users });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -159,7 +258,7 @@ app.get("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
  * POST /api/users
  * Tạo tài khoản mới (chỉ ADMIN)
  */
-app.post("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.post("/api/users", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
     const { username, password, full_name, email, role } = req.body || {};
     const validRoles = ["ADMIN", "ANALYST", "AUDITOR"];
@@ -179,14 +278,14 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
     }
 
     const cleanUsername = String(username).trim().toLowerCase();
-    if (userOps.getByUsername.get(cleanUsername)) {
+    if (await userOps.getByUsername(cleanUsername)) {
       return res.status(409).json({
         success: false,
         error: "Tên đăng nhập đã tồn tại",
       });
     }
 
-    const info = userOps.insert.run({
+    await userOps.insert({
       username: cleanUsername,
       password_hash: hashPassword(password),
       full_name: String(full_name).trim(),
@@ -195,18 +294,30 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
       is_active: 1,
     });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "USER_CREATED",
       log_id: null,
       details: JSON.stringify({ newUsername: cleanUsername, role }),
       performed_by: `${req.user.username} (${req.user.role})`,
     });
 
-    const created = userOps.getById.get(info.lastInsertRowid);
+    const created = await userOps.getByUsername(cleanUsername);
+    const safeCreated = created
+      ? {
+          id: created.id,
+          username: created.username,
+          full_name: created.full_name,
+          email: created.email,
+          role: created.role,
+          is_active: created.is_active,
+          created_at: created.created_at,
+        }
+      : null;
+
     res.status(201).json({
       success: true,
       message: "Đã tạo tài khoản mới",
-      data: created,
+      data: safeCreated,
     });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -217,7 +328,7 @@ app.post("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
  * PATCH /api/users/:id/toggle
  * Bật/tắt trạng thái hoạt động tài khoản (chỉ ADMIN)
  */
-app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
     const targetId = parseInt(req.params.id, 10);
     if (targetId === req.user.id) {
@@ -227,15 +338,15 @@ app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), (req, res)
       });
     }
 
-    const target = userOps.getById.get(targetId);
+    const target = await userOps.getById(targetId);
     if (!target) {
       return res.status(404).json({ success: false, error: "Không tìm thấy tài khoản" });
     }
 
     const nextActive = target.is_active ? 0 : 1;
-    userOps.setActive.run({ id: targetId, is_active: nextActive });
+    await userOps.setActive({ id: targetId, is_active: nextActive });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "USER_STATUS_CHANGED",
       log_id: null,
       details: JSON.stringify({ targetUser: target.username, is_active: nextActive }),
@@ -307,12 +418,12 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
     const hash = computeLogHash(logData);
     logData.hash_sha256 = hash;
 
-    logOps.insert.run(logData);
+    await logOps.insert(logData);
 
     let blockchainResult = null;
     try {
       blockchainResult = await storeHashOnBlockchain(id, hash);
-      logOps.updateBlockchain.run({
+      await logOps.updateBlockchain({
         id,
         blockchain_tx_hash: blockchainResult.txHash,
         blockchain_block_number: blockchainResult.blockNumber,
@@ -322,7 +433,7 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
       console.warn("⚠️  Không thể ghi lên blockchain:", bcError.message);
     }
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "LOG_CREATED",
       log_id: id,
       details: JSON.stringify({ hash, event_type, level, onChain: !!blockchainResult }),
@@ -350,7 +461,7 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
  * GET /api/logs
  * Lấy danh sách log (phân trang, tìm kiếm, lọc level và trạng thái giả mạo)
  */
-app.get("/api/logs", requireAuth, (req, res) => {
+app.get("/api/logs", requireAuth, async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
@@ -359,7 +470,7 @@ app.get("/api/logs", requireAuth, (req, res) => {
     const level = (req.query.level || "").trim();
     const tampered = (req.query.tampered || "").trim();
 
-    const { logs, total } = queryLogs({ search, level, tampered, limit, offset });
+    const { logs, total } = await queryLogs({ search, level, tampered, limit, offset });
 
     res.json({
       success: true,
@@ -382,10 +493,10 @@ app.get("/api/logs", requireAuth, (req, res) => {
  * GET /api/logs/stats
  * Lấy thống kê tổng quan
  */
-app.get("/api/logs/stats", requireAuth, (req, res) => {
+app.get("/api/logs/stats", requireAuth, async (req, res) => {
   try {
-    const stats = logOps.getStats.get();
-    const recentByLevel = logOps.getRecentByLevel.all();
+    const stats = await logOps.getStats();
+    const recentByLevel = await logOps.getRecentByLevel();
     res.json({ success: true, data: { stats, recentByLevel } });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -436,13 +547,13 @@ app.post("/api/logs/sync-blockchain", requireAuth, requireRole("ADMIN"), async (
  * GET /api/logs/:id
  * Lấy chi tiết một log
  */
-app.get("/api/logs/:id", requireAuth, (req, res) => {
+app.get("/api/logs/:id", requireAuth, async (req, res) => {
   try {
-    const log = logOps.getById.get(req.params.id);
+    const log = await logOps.getById(req.params.id);
     if (!log) {
       return res.status(404).json({ success: false, error: "Không tìm thấy log" });
     }
-    const verifyHistory = verifyOps.getByLogId.all(req.params.id);
+    const verifyHistory = await verifyOps.getByLogId(req.params.id);
     res.json({ success: true, data: { log, verifyHistory } });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -455,7 +566,7 @@ app.get("/api/logs/:id", requireAuth, (req, res) => {
  */
 app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
   try {
-    const log = logOps.getById.get(req.params.id);
+    const log = await logOps.getById(req.params.id);
     if (!log) {
       return res.status(404).json({ success: false, error: "Không tìm thấy log" });
     }
@@ -498,7 +609,7 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
 
     const actor = `${req.user.username} (${req.user.role})`;
 
-    verifyOps.insert.run({
+    await verifyOps.insert({
       log_id: log.id,
       is_intact: result.isIntact ? 1 : 0,
       db_hash: currentHash,
@@ -506,7 +617,7 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
       verified_by: actor,
     });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "LOG_VERIFIED",
       log_id: log.id,
       details: JSON.stringify({
@@ -527,9 +638,9 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
  * POST /api/logs/:id/tamper
  * Mô phỏng giả mạo log trong DB (chỉ ADMIN)
  */
-app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
-    const log = logOps.getById.get(req.params.id);
+    const log = await logOps.getById(req.params.id);
     if (!log) {
       return res.status(404).json({ success: false, error: "Không tìm thấy log" });
     }
@@ -573,14 +684,14 @@ app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), (req, res) =
       },
     });
 
-    logOps.markTampered.run({
+    await logOps.markTampered({
       id: log.id,
       new_description: newDescription,
       new_raw_data: newRawData,
       tamper_description: tamperDescription,
     });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "LOG_TAMPERED",
       log_id: log.id,
       details: JSON.stringify({ tamperType, tamperDescription }),
@@ -607,9 +718,9 @@ app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), (req, res) =
  * POST /api/logs/:id/restore
  * Khôi phục log về trạng thái gốc ban đầu (chỉ ADMIN)
  */
-app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
-    const log = logOps.getById.get(req.params.id);
+    const log = await logOps.getById(req.params.id);
     if (!log) {
       return res.status(404).json({ success: false, error: "Log không tồn tại" });
     }
@@ -640,13 +751,13 @@ app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), (req, res) 
       // Giữ fallback ở trên
     }
 
-    logOps.restore.run({
+    await logOps.restore({
       id: log.id,
       original_description: originalDescription,
       original_raw_data: originalRawData,
     });
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "LOG_RESTORED",
       log_id: log.id,
       details: JSON.stringify({ restored: true }),
@@ -663,16 +774,16 @@ app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), (req, res) 
  * DELETE /api/logs/:id/simulate-delete
  * Mô phỏng xóa log (chỉ ADMIN)
  */
-app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), (req, res) => {
+app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
-    const log = logOps.getById.get(req.params.id);
+    const log = await logOps.getById(req.params.id);
     if (!log) {
       return res.status(404).json({ success: false, error: "Log không tồn tại" });
     }
 
-    deleteLogSafe(req.params.id);
+    await deleteLogSafe(req.params.id);
 
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "LOG_DELETED",
       log_id: req.params.id,
       details: JSON.stringify({ deletedLog: log }),
@@ -693,9 +804,9 @@ app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), (
  * GET /api/verify/recent
  * Lấy lịch sử verify gần đây
  */
-app.get("/api/verify/recent", requireAuth, (req, res) => {
+app.get("/api/verify/recent", requireAuth, async (req, res) => {
   try {
-    const history = verifyOps.getRecent.all();
+    const history = await verifyOps.getRecent();
     res.json({ success: true, data: history });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -706,9 +817,9 @@ app.get("/api/verify/recent", requireAuth, (req, res) => {
  * GET /api/audit
  * Lấy audit trail
  */
-app.get("/api/audit", requireAuth, (req, res) => {
+app.get("/api/audit", requireAuth, async (req, res) => {
   try {
-    const trail = auditOps.getAll.all();
+    const trail = await auditOps.getAll();
     res.json({ success: true, data: trail });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -743,8 +854,8 @@ async function startServer() {
   console.log("🔐 BLOCKCHAIN LOG INTEGRITY SYSTEM");
   console.log("============================================");
 
-  initDatabase();
-  ensureDefaultUsers();
+  await initDatabase();
+  await ensureDefaultUsers();
 
   const blockchainConnected = await initBlockchain();
   if (!blockchainConnected) {
@@ -752,13 +863,17 @@ async function startServer() {
   }
 
   // Tự động tạo dữ liệu mẫu lần đầu nếu DB chưa có log
-  if (process.env.AUTO_SEED !== "false" && logOps.count.get().total === 0) {
+  const countRow = await logOps.count();
+  const totalLogs = Number(countRow ? countRow.total : 0);
+  if (process.env.AUTO_SEED !== "false" && totalLogs === 0) {
     console.log("🌱 Database trống -> đang tự động khởi tạo dữ liệu mẫu...");
     await seedSampleLogs({ performedBy: "auto-seed", markOneTampered: true });
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`\n🚀 Server đang chạy tại: http://localhost:${PORT}`);
+    const storage = getStorageInfo();
+    console.log(`\n🗄️  Database mode: ${storage.type}`);
+    console.log(`🚀 Server đang chạy tại: http://localhost:${PORT}`);
     console.log(`🔑 Đăng nhập: http://localhost:${PORT}/login`);
     console.log(`📊 Dashboard: http://localhost:${PORT}/`);
     console.log(`📋 Log List: http://localhost:${PORT}/logs`);
@@ -767,4 +882,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("❌ Không thể khởi động server:", err);
+  process.exit(1);
+});

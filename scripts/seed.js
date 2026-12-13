@@ -6,15 +6,16 @@ async function main() {
   const force = process.argv.includes("--force");
 
   console.log("🌱 Bắt đầu khởi tạo dữ liệu mẫu...");
-  initDatabase();
-  ensureDefaultUsers();
+  await initDatabase();
+  await ensureDefaultUsers();
 
   const bcConnected = await initBlockchain();
   if (!bcConnected) {
-    console.warn("⚠️  Blockchain chưa kết nối - dữ liệu mẫu vẫn được tạo trong SQLite (có thể đồng bộ lên Blockchain sau).");
+    console.warn("⚠️  Blockchain chưa kết nối - dữ liệu mẫu vẫn được tạo trong DB (có thể đồng bộ lên Blockchain sau).");
   }
 
-  const existingCount = logOps.count.get().total;
+  const countRow = await logOps.count();
+  const existingCount = Number(countRow ? countRow.total : 0);
   if (existingCount === 0 || force) {
     const res = await seedSampleLogs({
       performedBy: "seed-script",

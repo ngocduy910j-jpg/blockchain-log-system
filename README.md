@@ -25,7 +25,7 @@ Trong các hệ thống công nghệ thông tin và an ninh mạng (SOC/SIEM), f
 |---|---|---|
 | **Frontend** | HTML5, CSS3, Vanilla JS, Chart.js | Giao diện Dark Security Dashboard, responsive, biểu đồ Chart.js v4.4 |
 | **Backend** | Node.js, Express.js | REST API, xác thực JWT (HMAC-SHA256), mã hóa mật khẩu `scrypt` (`crypto`) |
-| **Database** | SQLite (`better-sqlite3`) | Chế độ WAL, hỗ trợ script SQL (`schema.sql`, `seed.sql`) |
+| **Database** | SQLite (`better-sqlite3` / `@libsql/client`) | SQLite local (WAL) hoặc **Turso Cloud SQLite** khi deploy online |
 | **Blockchain** | Solidity, Hardhat, Ethers.js | Smart Contract `LogIntegrity.sol` (Solidity `^0.8.19`), Ethers.js v6 |
 | **Testing** | Hardhat Toolbox (Mocha & Chai) | Unit test Smart Contract tại `test/LogIntegrity.test.js` |
 
@@ -150,10 +150,10 @@ Truy cập ứng dụng tại:
 npm test
 ```
 
-### Lưu Ý Khi Đưa Lên Hosting / VPS + Domain
-- Frontend sử dụng đường dẫn API tương đối (`/api`), nên hoạt động trực tiếp sau reverse proxy (Nginx/Caddy/Cloudflare) với bất kỳ tên miền HTTP/HTTPS nào.
-- Cấu hình biến môi trường trong `.env` trên máy chủ (`PORT`, `JWT_SECRET`, `BLOCKCHAIN_RPC`, `PRIVATE_KEY`).
-- Khởi chạy cả `npm run node` (hoặc trỏ `BLOCKCHAIN_RPC` tới mạng EVM/testnet ổn định) và `npm start` (có thể dùng PM2 để giữ tiến trình chạy nền).
+### Lưu Ý Khi Đưa Lên Hosting (Render / VPS) + Domain
+- Frontend sử dụng đường dẫn API tương đối (`/api`), nên hoạt động trực tiếp sau reverse proxy (Render/Nginx/Caddy/Cloudflare) với bất kỳ tên miền HTTP/HTTPS nào.
+- Khi deploy lên **Render Free** (sử dụng [render.yaml](render.yaml) và `npm run start:render`), cấu hình thêm `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` để lưu trữ tài khoản đăng ký mới và log vĩnh viễn trên **Turso Cloud SQLite**.
+- Nếu chạy trên VPS riêng, cấu hình `.env` (`PORT`, `JWT_SECRET`, `BLOCKCHAIN_RPC`, `PRIVATE_KEY`) và dùng PM2 chạy `npm run node` + `npm start`.
 
 ---
 
@@ -169,7 +169,8 @@ blockchain-log-system/
 ├── scripts/
 │   ├── deploy.js                  # Script deploy Smart Contract lên Blockchain
 │   ├── init-db.js                 # Script Node khởi tạo schema & user mặc định
-│   └── seed.js                    # Script Node tạo dữ liệu mẫu & ghi on-chain
+│   ├── seed.js                    # Script Node tạo dữ liệu mẫu & ghi on-chain
+│   └── start-render.js            # Script khởi chạy gộp cho Render (Node + Deploy + Web)
 ├── test/
 │   └── LogIntegrity.test.js       # Unit test Smart Contract (Hardhat + Chai)
 ├── backend/
@@ -205,6 +206,7 @@ blockchain-log-system/
 |---|---|---|---|
 | `GET` | `/api/health` | Public | Kiểm tra trạng thái server |
 | `GET` | `/api/blockchain/status` | Public | Trạng thái kết nối Blockchain & số block |
+| `POST` | `/api/auth/register` | Public | Đăng ký tài khoản mới (`ANALYST` hoặc `AUDITOR`) |
 | `POST` | `/api/auth/login` | Public | Đăng nhập, trả về JWT token |
 | `GET` | `/api/auth/me` | Authenticated | Thông tin người dùng hiện tại |
 | `GET` | `/api/users` | `ADMIN` | Danh sách tài khoản |

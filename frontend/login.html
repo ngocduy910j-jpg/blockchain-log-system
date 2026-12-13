@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Đăng Nhập – BlockLog Guard</title>
-  <meta name="description" content="Đăng nhập hệ thống bảo vệ toàn vẹn log an ninh mạng bằng Blockchain">
+  <title>Đăng Nhập & Đăng Ký – BlockLog Guard</title>
+  <meta name="description" content="Đăng nhập hoặc đăng ký tài khoản hệ thống bảo vệ toàn vẹn log an ninh mạng bằng Blockchain">
   <link rel="stylesheet" href="css/style.css">
   <style>
     .login-wrapper {
@@ -17,14 +17,14 @@
     }
     .login-card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       padding: 2.25rem;
     }
     .brand-badge {
       display: inline-flex;
       align-items: center;
       gap: 0.75rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.25rem;
     }
     .brand-icon {
       width: 48px;
@@ -36,6 +36,43 @@
       justify-content: center;
       font-size: 1.5rem;
       box-shadow: var(--shadow-glow);
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+      padding: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 1.5rem;
+    }
+    .auth-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.55rem 0.75rem;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all var(--transition-fast);
+      font-family: inherit;
+    }
+    .auth-tab.active {
+      background: var(--grad-primary);
+      color: white;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.35);
+    }
+    .auth-error {
+      display: none;
+      background: var(--danger-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: var(--danger-light);
+      padding: 0.65rem 0.85rem;
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+      margin-bottom: 1rem;
     }
   </style>
 </head>
@@ -52,12 +89,18 @@
         </div>
       </div>
 
-      <h1 style="font-size:1.35rem;font-weight:700;color:var(--text-primary);margin-bottom:0.4rem;">Đăng Nhập Hệ Thống</h1>
-      <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.5rem;">
-        Vui lòng nhập tài khoản được cấp để truy cập hệ thống giám sát và xác minh toàn vẹn log.
-      </p>
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">🔑 Đăng Nhập</button>
+        <button type="button" class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">📝 Đăng Ký</button>
+      </div>
 
+      <!-- Login Form -->
       <form id="login-form" onsubmit="handleLogin(event)">
+        <h1 style="font-size:1.25rem;font-weight:700;color:var(--text-primary);margin-bottom:0.35rem;">Đăng Nhập Hệ Thống</h1>
+        <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1.25rem;">
+          Nhập tài khoản của bạn để truy cập Dashboard và xác minh toàn vẹn log.
+        </p>
+
         <div class="form-group">
           <label class="form-label" for="username">Tên đăng nhập</label>
           <input type="text" id="username" class="form-input" placeholder="Nhập tên đăng nhập" required autocomplete="username">
@@ -67,10 +110,59 @@
           <input type="password" id="password" class="form-input" placeholder="Nhập mật khẩu" required autocomplete="current-password">
         </div>
 
-        <div id="login-error" style="display:none;background:var(--danger-bg);border:1px solid rgba(239,68,68,0.35);color:var(--danger-light);padding:0.65rem 0.85rem;border-radius:var(--radius-md);font-size:0.8rem;margin-bottom:1rem;"></div>
+        <div id="login-error" class="auth-error"></div>
 
         <button type="submit" id="login-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;">
           🔑 Đăng Nhập
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" onsubmit="handleRegister(event)" style="display:none;">
+        <h1 style="font-size:1.25rem;font-weight:700;color:var(--text-primary);margin-bottom:0.35rem;">Tạo Tài Khoản Mới</h1>
+        <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1.25rem;">
+          Tài khoản đăng ký mới được lưu vào cơ sở dữ liệu và đăng nhập sử dụng ngay.
+        </p>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-fullname">Họ và tên *</label>
+          <input type="text" id="reg-fullname" class="form-input" placeholder="Nguyễn Văn A" required>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="reg-username">Tên đăng nhập *</label>
+            <input type="text" id="reg-username" class="form-input" placeholder="vd: soc_user01" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-role">Vai trò</label>
+            <select id="reg-role" class="form-select">
+              <option value="ANALYST">ANALYST (SOC)</option>
+              <option value="AUDITOR">AUDITOR (Kiểm toán)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-email">Email (tùy chọn)</label>
+          <input type="email" id="reg-email" class="form-input" placeholder="name@example.com" autocomplete="email">
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="reg-password">Mật khẩu * (≥ 6 ký tự)</label>
+            <input type="password" id="reg-password" class="form-input" placeholder="••••••" required autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-confirm">Xác nhận mật khẩu *</label>
+            <input type="password" id="reg-confirm" class="form-input" placeholder="••••••" required autocomplete="new-password">
+          </div>
+        </div>
+
+        <div id="register-error" class="auth-error"></div>
+
+        <button type="submit" id="register-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;">
+          ✨ Đăng Ký & Vào Hệ Thống
         </button>
       </form>
 
@@ -85,6 +177,16 @@
   <script>
     if (getAuthToken() && getCurrentUser()) {
       window.location.href = '/';
+    }
+
+    function switchAuthTab(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('tab-login').classList.toggle('active', isLogin);
+      document.getElementById('tab-register').classList.toggle('active', !isLogin);
+      document.getElementById('login-form').style.display = isLogin ? 'block' : 'none';
+      document.getElementById('register-form').style.display = isLogin ? 'none' : 'block';
+      document.getElementById('login-error').style.display = 'none';
+      document.getElementById('register-error').style.display = 'none';
     }
 
     async function checkBlockchain() {
@@ -128,6 +230,53 @@
       } finally {
         btn.disabled = false;
         btn.innerHTML = '🔑 Đăng Nhập';
+      }
+    }
+
+    async function handleRegister(event) {
+      event.preventDefault();
+      const full_name = document.getElementById('reg-fullname').value.trim();
+      const username = document.getElementById('reg-username').value.trim();
+      const role = document.getElementById('reg-role').value;
+      const email = document.getElementById('reg-email').value.trim();
+      const password = document.getElementById('reg-password').value;
+      const confirm = document.getElementById('reg-confirm').value;
+
+      const errBox = document.getElementById('register-error');
+      errBox.style.display = 'none';
+
+      if (password !== confirm) {
+        errBox.textContent = 'Mật khẩu xác nhận không khớp';
+        errBox.style.display = 'block';
+        return;
+      }
+
+      const btn = document.getElementById('register-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Đang tạo tài khoản...';
+
+      try {
+        const res = await apiPost('/auth/register', {
+          full_name,
+          username,
+          role,
+          email: email || undefined,
+          password,
+        });
+        if (res.success && res.data?.token) {
+          setAuthSession(res.data.token, res.data.user);
+          showToast(`Đăng ký thành công! Chào mừng ${res.data.user.full_name}`, 'success');
+          window.location.href = '/';
+        } else {
+          errBox.textContent = res.error || 'Đăng ký thất bại';
+          errBox.style.display = 'block';
+        }
+      } catch (err) {
+        errBox.textContent = 'Không thể kết nối tới máy chủ: ' + err.message;
+        errBox.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '✨ Đăng Ký & Vào Hệ Thống';
       }
     }
 

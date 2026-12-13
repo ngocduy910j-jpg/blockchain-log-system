@@ -12,13 +12,13 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
 
   for (const logData of sampleLogs) {
     try {
-      logOps.insert.run(logData);
+      await logOps.insert(logData);
       insertedLogs.push(logData);
 
       let blockchainResult = null;
       try {
         blockchainResult = await storeHashOnBlockchain(logData.id, logData.hash_sha256);
-        logOps.updateBlockchain.run({
+        await logOps.updateBlockchain({
           id: logData.id,
           blockchain_tx_hash: blockchainResult.txHash,
           blockchain_block_number: blockchainResult.blockNumber,
@@ -37,7 +37,7 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
   // Nếu khởi tạo demo ban đầu, mô phỏng sẵn 1 log bị giả mạo & 1 lần verify để giảng viên kiểm tra ngay
   if (markOneTampered && insertedLogs.length >= 3) {
     const cleanLog = insertedLogs[0];
-    verifyOps.insert.run({
+    await verifyOps.insert({
       log_id: cleanLog.id,
       is_intact: 1,
       db_hash: cleanLog.hash_sha256,
@@ -62,16 +62,16 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
       },
     });
 
-    logOps.markTampered.run({
+    await logOps.markTampered({
       id: targetLog.id,
       new_description: tamperedDesc,
       new_raw_data: tamperedRaw,
       tamper_description: "Dữ liệu mẫu mô phỏng giả mạo log trong DB",
     });
 
-    const tamperedRecord = logOps.getById.get(targetLog.id);
+    const tamperedRecord = await logOps.getById(targetLog.id);
     const tamperedCurrentHash = computeLogHash(tamperedRecord);
-    verifyOps.insert.run({
+    await verifyOps.insert({
       log_id: targetLog.id,
       is_intact: 0,
       db_hash: tamperedCurrentHash,
@@ -81,7 +81,7 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
   }
 
   const okCount = results.filter((r) => r.status === "ok").length;
-  auditOps.insert.run({
+  await auditOps.insert({
     action: "LOGS_SEEDED",
     log_id: null,
     details: JSON.stringify({ count: okCount, markOneTampered }),
@@ -95,7 +95,7 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
  * Đồng bộ các log đang ở trạng thái Off-Chain lên Blockchain
  */
 async function syncPendingLogsToBlockchain(performedBy = "system") {
-  const pendingLogs = logOps.getPendingBlockchain.all();
+  const pendingLogs = await logOps.getPendingBlockchain();
   const synced = [];
   const failed = [];
 
@@ -106,7 +106,7 @@ async function syncPendingLogsToBlockchain(performedBy = "system") {
         continue;
       }
       const bcResult = await storeHashOnBlockchain(log.id, log.hash_sha256);
-      logOps.updateBlockchain.run({
+      await logOps.updateBlockchain({
         id: log.id,
         blockchain_tx_hash: bcResult.txHash,
         blockchain_block_number: bcResult.blockNumber,
@@ -119,7 +119,7 @@ async function syncPendingLogsToBlockchain(performedBy = "system") {
   }
 
   if (synced.length > 0) {
-    auditOps.insert.run({
+    await auditOps.insert({
       action: "BLOCKCHAIN_SYNCED",
       log_id: null,
       details: JSON.stringify({ syncedCount: synced.length, syncedIds: synced }),

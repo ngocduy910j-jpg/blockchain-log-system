@@ -132,42 +132,46 @@ function verifyToken(token) {
  * Middleware tạo bởi userOps lookup để xác thực request
  */
 function createAuthMiddleware(userOps) {
-  function requireAuth(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const match = authHeader.match(/^Bearer\s+(.+)$/i);
-    const token = match ? match[1].trim() : req.headers["x-auth-token"];
+  async function requireAuth(req, res, next) {
+    try {
+      const authHeader = req.headers.authorization || "";
+      const match = authHeader.match(/^Bearer\s+(.+)$/i);
+      const token = match ? match[1].trim() : req.headers["x-auth-token"];
 
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        error: "Vui lòng đăng nhập để truy cập hệ thống",
-      });
+      if (!token) {
+        return res.status(401).json({
+          success: false,
+          error: "Vui lòng đăng nhập để truy cập hệ thống",
+        });
+      }
+
+      const payload = verifyToken(token);
+      if (!payload || !payload.sub) {
+        return res.status(401).json({
+          success: false,
+          error: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn",
+        });
+      }
+
+      const user = await userOps.getById(payload.sub);
+      if (!user || !user.is_active) {
+        return res.status(401).json({
+          success: false,
+          error: "Tài khoản không tồn tại hoặc đã bị vô hiệu hóa",
+        });
+      }
+
+      req.user = {
+        id: user.id,
+        username: user.username,
+        full_name: user.full_name,
+        email: user.email,
+        role: user.role,
+      };
+      next();
+    } catch (err) {
+      res.status(500).json({ success: false, error: "Lỗi xác thực: " + err.message });
     }
-
-    const payload = verifyToken(token);
-    if (!payload || !payload.sub) {
-      return res.status(401).json({
-        success: false,
-        error: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn",
-      });
-    }
-
-    const user = userOps.getById.get(payload.sub);
-    if (!user || !user.is_active) {
-      return res.status(401).json({
-        success: false,
-        error: "Tài khoản không tồn tại hoặc đã bị vô hiệu hóa",
-      });
-    }
-
-    req.user = {
-      id: user.id,
-      username: user.username,
-      full_name: user.full_name,
-      email: user.email,
-      role: user.role,
-    };
-    next();
   }
 
   function requireRole(...allowedRoles) {
