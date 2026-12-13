@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Danh Sách Log – BlockLog Guard</title>
+  <meta name="description" content="Danh sách toàn bộ log an ninh mạng, kiểm tra tính toàn vẹn và mô phỏng giả mạo">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="toast-container"></div>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+
+  <main class="main-content">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">📋 Danh Sách Log An Ninh Mạng</h1>
+        <p class="page-subtitle">Quản lý và kiểm tra toàn bộ log được bảo vệ bằng Blockchain</p>
+      </div>
+      <div class="flex gap-1">
+        <button class="btn btn-ghost btn-sm" onclick="loadLogs()">🔄 Làm mới</button>
+        <button class="btn btn-primary btn-sm" id="btn-add-log" onclick="showAddLogModal()">➕ Thêm Log</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div id="mode-banner" style="display:none;margin-bottom:1rem;"></div>
+      <!-- Filter Bar -->
+      <div class="card mb-3" style="padding:1rem 1.25rem;">
+        <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
+          <!-- Search -->
+          <div class="search-box" style="flex:1;min-width:220px;">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-input" class="form-input" placeholder="Tìm theo IP, mô tả, loại sự kiện..." oninput="debounceSearch()">
+          </div>
+          <!-- Level filter -->
+          <select id="level-filter" class="form-select" style="width:150px;" onchange="loadLogs()">
+            <option value="">Tất cả cấp độ</option>
+            <option value="CRITICAL">🔴 Critical</option>
+            <option value="ERROR">🟠 Error</option>
+            <option value="WARNING">🟡 Warning</option>
+            <option value="INFO">🔵 Info</option>
+          </select>
+          <!-- Tamper filter -->
+          <select id="tamper-filter" class="form-select" style="width:150px;" onchange="applyTamperFilter()">
+            <option value="">Tất cả trạng thái</option>
+            <option value="normal">✓ Nguyên vẹn</option>
+            <option value="tampered">⚠️ Đã giả mạo</option>
+          </select>
+          <!-- Batch actions -->
+          <button class="btn btn-success btn-sm" onclick="verifyAll()" id="verify-all-btn">
+            🔍 Verify Tất Cả
+          </button>
+        </div>
+      </div>
+
+      <!-- Log Table -->
+      <div class="card" style="padding:0;">
+        <!-- Table header with count -->
+        <div class="flex items-center justify-between" style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);">
+          <span class="card-title">📊 <span id="log-count">—</span> Bản ghi</span>
+          <div class="flex gap-1">
+            <span id="pagination-info" style="font-size:0.75rem;color:var(--text-muted);align-self:center;"></span>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-container" style="border:none;border-radius:0;">
+          <table id="logs-table">
+            <thead>
+              <tr>
+                <th>Thời Gian</th>
+                <th>Cấp Độ</th>
+                <th>Loại Sự Kiện</th>
+                <th>Mô Tả</th>
+                <th>Nguồn IP</th>
+                <th>Hash (SHA-256)</th>
+                <th>Blockchain</th>
+                <th>Trạng Thái</th>
+                <th style="text-align:center;">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody">
+              <tr>
+                <td colspan="9">
+                  <div class="loading-overlay">
+                    <div class="spinner"></div>
+                    <span>Đang tải dữ liệu...</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="flex items-center justify-between" style="padding:1rem 1.25rem;border-top:1px solid var(--border);">
+          <button class="btn btn-ghost btn-sm" id="btn-prev" onclick="changePage(-1)" disabled>← Trước</button>
+          <div id="page-nums" class="flex gap-1"></div>
+          <button class="btn btn-ghost btn-sm" id="btn-next" onclick="changePage(1)" disabled>Tiếp →</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add Log Modal -->
+<div class="modal-overlay" id="add-log-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>➕ Thêm Log Mới</h3>
+      <button onclick="closeAddLogModal()" class="btn btn-ghost btn-sm">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Cấp Độ *</label>
+          <select id="new-level" class="form-select">
+            <option value="INFO">INFO</option>
+            <option value="WARNING">WARNING</option>
+            <option value="ERROR">ERROR</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Loại Sự Kiện *</label>
+          <input type="text" id="new-event-type" class="form-input" placeholder="VD: BRUTE_FORCE">
+        </div>
+        <div class="form-group">
+          <label class="form-label">IP Nguồn</label>
+          <input type="text" id="new-src-ip" class="form-input" placeholder="192.168.1.1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">IP Đích</label>
+          <input type="text" id="new-dst-ip" class="form-input" placeholder="10.0.0.1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Giao Thức</label>
+          <select id="new-protocol" class="form-select">
+            <option value="TCP">TCP</option>
+            <option value="UDP">UDP</option>
+            <option value="HTTP">HTTP</option>
+            <option value="HTTPS">HTTPS</option>
+            <option value="SSH">SSH</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Trạng Thái</label>
+          <select id="new-status" class="form-select">
+            <option value="BLOCKED">BLOCKED</option>
+            <option value="FAILED">FAILED</option>
+            <option value="SUCCESS">SUCCESS</option>
+            <option value="ALLOWED">ALLOWED</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Mô Tả *</label>
+        <textarea id="new-description" class="form-textarea" placeholder="Mô tả chi tiết sự kiện an ninh..."></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tên Người Dùng</label>
+        <input type="text" id="new-username" class="form-input" placeholder="username">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeAddLogModal()" class="btn btn-ghost">Hủy</button>
+      <button onclick="submitAddLog()" class="btn btn-primary" id="submit-log-btn">💾 Lưu & Ghi Blockchain</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tamper Modal -->
+<div class="modal-overlay" id="tamper-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 style="color:var(--danger);">🎭 Mô Phỏng Giả Mạo Log</h3>
+      <button onclick="closeTamperModal()" class="btn btn-ghost btn-sm">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--danger-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-md);padding:1rem;margin-bottom:1rem;">
+        <div style="font-weight:600;color:var(--danger-light);margin-bottom:0.5rem;">⚠️ Cảnh Báo Demo</div>
+        <div style="font-size:0.8rem;color:var(--text-secondary);">
+          Hành động này mô phỏng kẻ tấn công đã chỉnh sửa log trong database. Hash trên Blockchain sẽ không thay đổi, cho phép phát hiện giả mạo.
+        </div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem;">
+        Log ID: <code id="tamper-log-id" style="color:var(--primary-light);">—</code>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phương Thức Giả Mạo</label>
+        <select id="tamper-type" class="form-select">
+          <option value="modify">Chỉnh sửa nội dung mô tả</option>
+          <option value="delete_field">Xóa/làm hỏng nội dung</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nội dung thay thế (tùy chọn)</label>
+        <textarea id="tamper-desc" class="form-textarea" placeholder="Để trống để dùng nội dung mặc định..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeTamperModal()" class="btn btn-ghost">Hủy</button>
+      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">🎭 Thực Hiện Giả Mạo</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script>
+// ==================== STATE ====================
+let currentPage = 1;
+let totalPages = 1;
+let totalCount = 0;
+let searchTimeout = null;
+let currentTamperLogId = null;
+
+// ==================== INIT ====================
+const currentUser = requireLogin();
+const isAdmin = hasRole('ADMIN');
+const canCreateLog = hasRole('ADMIN', 'ANALYST');
+
+const urlParams = new URLSearchParams(window.location.search);
+const mode = urlParams.get('mode');
+const sidebarPage = mode === 'verify' ? 'verify' : mode === 'tamper' ? 'tamper' : 'logs';
+
+if (currentUser) {
+  document.getElementById('sidebar-mount').innerHTML = getSidebarHTML(sidebarPage);
+  if (!canCreateLog) {
+    document.getElementById('btn-add-log').style.display = 'none';
+  }
+  const banner = document.getElementById('mode-banner');
+  if (mode === 'verify') {
+    banner.style.display = 'block';
+    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.06);font-size:0.82rem;color:var(--text-secondary);">🔍 <strong style="color:var(--success-light);">Chế độ Kiểm Tra Toàn Vẹn:</strong> Nhấn nút <strong>🔍</strong> trên từng dòng hoặc <strong>Verify Tất Cả</strong> để đối chiếu hash DB với Blockchain.</div>`;
+  } else if (mode === 'tamper') {
+    banner.style.display = 'block';
+    banner.innerHTML = `<div class="card" style="padding:0.85rem 1.25rem;border-color:rgba(239,68,68,0.35);background:rgba(239,68,68,0.06);font-size:0.82rem;color:var(--text-secondary);">🎭 <strong style="color:var(--danger-light);">Chế độ Mô Phỏng Giả Mạo (Admin):</strong> Nhấn nút <strong>🎭</strong> để giả lập sửa dữ liệu DB, sau đó nhấn <strong>🔍</strong> để kiểm chứng Blockchain phát hiện giả mạo.</div>`;
+  }
+  loadBlockchainStatus();
+  loadLogs();
+}
+
+// ==================== LOAD LOGS ====================
+async function loadLogs() {
+  const tbody = document.getElementById('logs-tbody');
+  tbody.innerHTML = `<tr><td colspan="9"><div class="loading-overlay"><div class="spinner"></div><span>Đang tải...</span></div></td></tr>`;
+
+  try {
+    const search = document.getElementById('search-input').value.trim();
+    const level = document.getElementById('level-filter').value;
+    const tamperFilter = document.getElementById('tamper-filter').value;
+    let url = `/logs?page=${currentPage}&limit=15`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    if (level) url += `&level=${encodeURIComponent(level)}`;
+    if (tamperFilter) url += `&tampered=${encodeURIComponent(tamperFilter)}`;
+
+    const res = await apiGet(url);
+    const { logs, pagination } = res.data;
+
+    totalPages = pagination.totalPages || 1;
+    totalCount = pagination.total;
+    document.getElementById('log-count').textContent = totalCount.toLocaleString();
+    document.getElementById('pagination-info').textContent = `Trang ${currentPage}/${totalPages}`;
+
+    updatePagination();
+
+    if (!logs.length) {
+      tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-title">Không tìm thấy log nào</div></div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = logs.map(log => `
+      <tr class="${log.is_tampered ? 'tampered-row' : ''}" id="row-${escapeHtml(log.id)}">
+        <td class="td-primary" style="font-size:0.72rem;white-space:nowrap;">
+          ${formatTimestamp(log.timestamp)}
+        </td>
+        <td>${getLevelBadge(log.level)}</td>
+        <td>
+          <span style="font-size:0.78rem;color:var(--text-primary);font-weight:500;">${escapeHtml(log.event_type)}</span>
+        </td>
+        <td>
+          <div style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.78rem;" title="${escapeHtml(log.description)}">
+            ${escapeHtml(log.description)}
+          </div>
+        </td>
+        <td>
+          <code style="font-size:0.72rem;color:var(--info-light);">${escapeHtml(log.source_ip || '—')}</code>
+        </td>
+        <td>
+          <code class="hash-short" title="${escapeHtml(log.hash_sha256 || '')}">
+            ${log.hash_sha256 ? shortHash(log.hash_sha256) : '—'}
+          </code>
+        </td>
+        <td>${getBlockchainBadge(log.blockchain_tx_hash)}</td>
+        <td>${getTamperedBadge(log.is_tampered)}</td>
+        <td>
+          <div class="flex gap-1" style="justify-content:center;flex-wrap:nowrap;">
+            <button class="btn btn-ghost btn-sm" onclick="window.location.href='/detail/${encodeURIComponent(log.id)}'" title="Xem chi tiết">👁️</button>
+            <button class="btn btn-success btn-sm" onclick="verifyLog('${escapeHtml(log.id)}', this)" title="Verify toàn vẹn">🔍</button>
+            ${isAdmin ? (!log.is_tampered
+              ? `<button class="btn btn-danger btn-sm" onclick="openTamperModal('${escapeHtml(log.id)}')" title="Mô phỏng giả mạo">🎭</button>`
+              : `<button class="btn btn-warning btn-sm" onclick="restoreLog('${escapeHtml(log.id)}', this)" title="Khôi phục">↩️</button>`) : ''}
+          </div>
+        </td>
+      </tr>
+    `).join('');
+
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div>❌ Lỗi tải dữ liệu: ${escapeHtml(e.message)}</div></div></td></tr>`;
+  }
+}
+
+// ==================== PAGINATION ====================
+function updatePagination() {
+  document.getElementById('btn-prev').disabled = currentPage <= 1;
+  document.getElementById('btn-next').disabled = currentPage >= totalPages;
+
+  const nums = document.getElementById('page-nums');
+  nums.innerHTML = '';
+  const start = Math.max(1, currentPage - 2);
+  const end = Math.min(totalPages, currentPage + 2);
+  for (let i = start; i <= end; i++) {
+    const btn = document.createElement('button');
+    btn.className = `btn btn-sm ${i === currentPage ? 'btn-primary' : 'btn-ghost'}`;
+    btn.textContent = i;
+    btn.onclick = () => { currentPage = i; loadLogs(); };
+    nums.appendChild(btn);
+  }
+}
+
+function changePage(dir) {
+  currentPage = Math.max(1, Math.min(totalPages, currentPage + dir));
+  loadLogs();
+}
+
+function debounceSearch() {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => { currentPage = 1; loadLogs(); }, 400);
+}
+
+function applyTamperFilter() { currentPage = 1; loadLogs(); }
+
+// ==================== VERIFY ====================
+async function verifyLog(logId, btn) {
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost(`/logs/${logId}/verify`);
+    const d = res.data;
+
+    if (d.isIntact) {
+      showToast(`✅ Log ${logId.substring(0, 12)}... NGUYÊN VẸN`, 'success');
+    } else {
+      showToast(`🚨 Log ${logId.substring(0, 12)}... ĐÃ BỊ SỬA ĐỔI!`, 'error', 6000);
+    }
+
+    loadLogs(); // Refresh to show updated status
+  } catch(e) {
+    showToast('❌ Lỗi verify: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+  }
+}
+
+async function verifyAll() {
+  const btn = document.getElementById('verify-all-btn');
+  btn.innerHTML = '<span class="spinner"></span> Đang verify...';
+  btn.disabled = true;
+
+  try {
+    const res = await apiGet('/logs?limit=100&page=1');
+    const logs = res.data.logs;
+    let intact = 0, tampered = 0;
+
+    for (const log of logs) {
+      const r = await apiPost(`/logs/${log.id}/verify`);
+      if (r.data?.isIntact) intact++;
+      else tampered++;
+    }
+
+    showToast(`✅ Kết quả: ${intact} nguyên vẹn, ${tampered} bị sửa đổi`, tampered > 0 ? 'error' : 'success', 6000);
+    loadLogs();
+  } catch(e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = '🔍 Verify Tất Cả';
+    btn.disabled = false;
+  }
+}
+
+// ==================== TAMPER ====================
+function openTamperModal(logId) {
+  currentTamperLogId = logId;
+  document.getElementById('tamper-log-id').textContent = logId;
+  document.getElementById('tamper-desc').value = '';
+  document.getElementById('tamper-modal').classList.add('show');
+}
+
+function closeTamperModal() {
+  document.getElementById('tamper-modal').classList.remove('show');
+  currentTamperLogId = null;
+}
+
+async function submitTamper() {
+  if (!currentTamperLogId) return;
+  const btn = document.getElementById('tamper-submit-btn');
+  btn.innerHTML = '<span class="spinner"></span> Đang thực hiện...';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost(`/logs/${currentTamperLogId}/tamper`, {
+      type: document.getElementById('tamper-type').value,
+      description: document.getElementById('tamper-desc').value || undefined,
+    });
+
+    if (res.success) {
+      showToast('🎭 Đã giả mạo log! Hãy nhấn Verify để phát hiện.', 'warning', 6000);
+      closeTamperModal();
+      loadLogs();
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch(e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = '🎭 Thực Hiện Giả Mạo';
+    btn.disabled = false;
+  }
+}
+
+// ==================== RESTORE ====================
+async function restoreLog(logId, btn) {
+  if (!confirm('Khôi phục log về trạng thái ban đầu?')) return;
+  const orig = btn.innerHTML;
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost(`/logs/${logId}/restore`);
+    showToast(res.success ? '✅ Đã khôi phục log' : '❌ ' + res.error, res.success ? 'success' : 'error');
+    loadLogs();
+  } catch(e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  }
+}
+
+// ==================== ADD LOG ====================
+function showAddLogModal() { document.getElementById('add-log-modal').classList.add('show'); }
+function closeAddLogModal() { document.getElementById('add-log-modal').classList.remove('show'); }
+
+async function submitAddLog() {
+  const level = document.getElementById('new-level').value;
+  const event_type = document.getElementById('new-event-type').value.trim();
+  const description = document.getElementById('new-description').value.trim();
+
+  if (!event_type || !description) {
+    showToast('Vui lòng điền đầy đủ thông tin bắt buộc!', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('submit-log-btn');
+  btn.innerHTML = '<span class="spinner"></span> Đang ghi...';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost('/logs', {
+      level, event_type, description,
+      source_ip: document.getElementById('new-src-ip').value || undefined,
+      destination_ip: document.getElementById('new-dst-ip').value || undefined,
+      protocol: document.getElementById('new-protocol').value,
+      status: document.getElementById('new-status').value,
+      username: document.getElementById('new-username').value || undefined,
+    });
+
+    if (res.success) {
+      showToast(`✅ Log đã được tạo và ghi lên Blockchain!`, 'success');
+      closeAddLogModal();
+      loadLogs();
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch(e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = '💾 Lưu & Ghi Blockchain';
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,770 @@
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+const {
+  initDatabase,
+  userOps,
+  logOps,
+  verifyOps,
+  auditOps,
+  queryLogs,
+  deleteLogSafe,
+  ensureDefaultUsers,
+} = require("./database");
+const {
+  initBlockchain,
+  storeHashOnBlockchain,
+  verifyOnBlockchain,
+  getBlockchainStatus,
+} = require("./blockchain");
+const { computeLogHash, generateLogId } = require("./utils");
+const {
+  loadEnvFile,
+  hashPassword,
+  verifyPassword,
+  signToken,
+  createAuthMiddleware,
+} = require("./auth");
+const { seedSampleLogs, syncPendingLogsToBlockchain } = require("./seedService");
+
+loadEnvFile();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const { requireAuth, requireRole } = createAuthMiddleware(userOps);
+
+// ==================== MIDDLEWARE ====================
+app.use(cors());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true }));
+
+// Serve frontend static files
+app.use(express.static(path.join(__dirname, "../frontend")));
+
+// Request logging
+app.use((req, res, next) => {
+  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path}`);
+  next();
+});
+
+// ==================== HEALTH & BLOCKCHAIN ====================
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    status: "ok",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+/**
+ * GET /api/blockchain/status
+ * Lấy trạng thái kết nối blockchain
+ */
+app.get("/api/blockchain/status", async (req, res) => {
+  try {
+    const status = await getBlockchainStatus();
+    res.json({ success: true, data: status });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==================== AUTHENTICATION & USERS ====================
+
+/**
+ * POST /api/auth/login
+ * Đăng nhập và trả về JWT token
+ */
+app.post("/api/auth/login", (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!username || !password) {
+      return res.status(400).json({
+        success: false,
+        error: "Vui lòng nhập tên đăng nhập và mật khẩu",
+      });
+    }
+
+    const user = userOps.getByUsername.get(String(username).trim());
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({
+        success: false,
+        error: "Tên đăng nhập hoặc mật khẩu không chính xác",
+      });
+    }
+
+    if (!user.is_active) {
+      return res.status(403).json({
+        success: false,
+        error: "Tài khoản này đã bị vô hiệu hóa",
+      });
+    }
+
+    userOps.updateLastLogin.run(user.id);
+    const token = signToken({
+      sub: user.id,
+      username: user.username,
+      role: user.role,
+    });
+
+    auditOps.insert.run({
+      action: "USER_LOGIN",
+      log_id: null,
+      details: JSON.stringify({ role: user.role }),
+      performed_by: `${user.username} (${user.role})`,
+    });
+
+    res.json({
+      success: true,
+      message: "Đăng nhập thành công",
+      data: {
+        token,
+        user: {
+          id: user.id,
+          username: user.username,
+          full_name: user.full_name,
+          email: user.email,
+          role: user.role,
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/auth/me
+ * Lấy thông tin người dùng hiện tại
+ */
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.json({ success: true, data: { user: req.user } });
+});
+
+/**
+ * GET /api/users
+ * Danh sách tài khoản (chỉ ADMIN)
+ */
+app.get("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const users = userOps.getAll.all();
+    res.json({ success: true, data: users });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/users
+ * Tạo tài khoản mới (chỉ ADMIN)
+ */
+app.post("/api/users", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const { username, password, full_name, email, role } = req.body || {};
+    const validRoles = ["ADMIN", "ANALYST", "AUDITOR"];
+
+    if (!username || !password || !full_name || !validRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        error: "Thiếu thông tin hoặc vai trò không hợp lệ (ADMIN, ANALYST, AUDITOR)",
+      });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        error: "Mật khẩu phải có ít nhất 6 ký tự",
+      });
+    }
+
+    const cleanUsername = String(username).trim().toLowerCase();
+    if (userOps.getByUsername.get(cleanUsername)) {
+      return res.status(409).json({
+        success: false,
+        error: "Tên đăng nhập đã tồn tại",
+      });
+    }
+
+    const info = userOps.insert.run({
+      username: cleanUsername,
+      password_hash: hashPassword(password),
+      full_name: String(full_name).trim(),
+      email: email ? String(email).trim() : null,
+      role,
+      is_active: 1,
+    });
+
+    auditOps.insert.run({
+      action: "USER_CREATED",
+      log_id: null,
+      details: JSON.stringify({ newUsername: cleanUsername, role }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    const created = userOps.getById.get(info.lastInsertRowid);
+    res.status(201).json({
+      success: true,
+      message: "Đã tạo tài khoản mới",
+      data: created,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * PATCH /api/users/:id/toggle
+ * Bật/tắt trạng thái hoạt động tài khoản (chỉ ADMIN)
+ */
+app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    if (targetId === req.user.id) {
+      return res.status(400).json({
+        success: false,
+        error: "Không thể tự vô hiệu hóa tài khoản đang đăng nhập",
+      });
+    }
+
+    const target = userOps.getById.get(targetId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: "Không tìm thấy tài khoản" });
+    }
+
+    const nextActive = target.is_active ? 0 : 1;
+    userOps.setActive.run({ id: targetId, is_active: nextActive });
+
+    auditOps.insert.run({
+      action: "USER_STATUS_CHANGED",
+      log_id: null,
+      details: JSON.stringify({ targetUser: target.username, is_active: nextActive }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    res.json({
+      success: true,
+      message: nextActive ? "Đã kích hoạt tài khoản" : "Đã khóa tài khoản",
+      data: { id: targetId, is_active: nextActive },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==================== LOG APIs ====================
+
+/**
+ * POST /api/logs
+ * Nhận log mới, tính hash SHA-256, lưu DB, ghi hash lên Blockchain (ADMIN, ANALYST)
+ */
+app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, res) => {
+  try {
+    const {
+      timestamp,
+      level,
+      source_ip,
+      destination_ip,
+      source_port,
+      destination_port,
+      protocol,
+      event_type,
+      description,
+      username,
+      action,
+      status,
+      raw_data,
+    } = req.body;
+
+    if (!level || !event_type || !description) {
+      return res.status(400).json({
+        success: false,
+        error: "Thiếu thông tin bắt buộc: level, event_type, description",
+      });
+    }
+
+    const id = generateLogId();
+    const logTimestamp = timestamp || new Date().toISOString();
+
+    const logData = {
+      id,
+      timestamp: logTimestamp,
+      level,
+      source_ip: source_ip || null,
+      destination_ip: destination_ip || null,
+      source_port: source_port || null,
+      destination_port: destination_port || null,
+      protocol: protocol || null,
+      event_type,
+      description,
+      username: username || null,
+      action: action || null,
+      status: status || null,
+      raw_data: raw_data || null,
+      hash_sha256: null,
+    };
+
+    const hash = computeLogHash(logData);
+    logData.hash_sha256 = hash;
+
+    logOps.insert.run(logData);
+
+    let blockchainResult = null;
+    try {
+      blockchainResult = await storeHashOnBlockchain(id, hash);
+      logOps.updateBlockchain.run({
+        id,
+        blockchain_tx_hash: blockchainResult.txHash,
+        blockchain_block_number: blockchainResult.blockNumber,
+        blockchain_timestamp: blockchainResult.timestamp,
+      });
+    } catch (bcError) {
+      console.warn("⚠️  Không thể ghi lên blockchain:", bcError.message);
+    }
+
+    auditOps.insert.run({
+      action: "LOG_CREATED",
+      log_id: id,
+      details: JSON.stringify({ hash, event_type, level, onChain: !!blockchainResult }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: blockchainResult
+        ? "Log đã được lưu và hash ghi lên blockchain"
+        : "Log đã được lưu vào DB (Blockchain hiện offline, có thể đồng bộ sau)",
+      data: {
+        id,
+        hash_sha256: hash,
+        blockchain: blockchainResult,
+      },
+    });
+  } catch (error) {
+    console.error("❌ Lỗi tạo log:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/logs
+ * Lấy danh sách log (phân trang, tìm kiếm, lọc level và trạng thái giả mạo)
+ */
+app.get("/api/logs", requireAuth, (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const offset = (page - 1) * limit;
+    const search = (req.query.search || "").trim();
+    const level = (req.query.level || "").trim();
+    const tampered = (req.query.tampered || "").trim();
+
+    const { logs, total } = queryLogs({ search, level, tampered, limit, offset });
+
+    res.json({
+      success: true,
+      data: {
+        logs,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/logs/stats
+ * Lấy thống kê tổng quan
+ */
+app.get("/api/logs/stats", requireAuth, (req, res) => {
+  try {
+    const stats = logOps.getStats.get();
+    const recentByLevel = logOps.getRecentByLevel.all();
+    res.json({ success: true, data: { stats, recentByLevel } });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/logs/seed
+ * Tạo dữ liệu log mẫu để demo (chỉ ADMIN)
+ */
+app.post("/api/logs/seed", requireAuth, requireRole("ADMIN"), async (req, res) => {
+  try {
+    const { results, count } = await seedSampleLogs({
+      performedBy: `${req.user.username} (${req.user.role})`,
+      markOneTampered: false,
+    });
+
+    res.json({
+      success: true,
+      message: `Đã tạo ${count} log mẫu`,
+      data: results,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/logs/sync-blockchain
+ * Đồng bộ các log off-chain lên Blockchain (chỉ ADMIN)
+ */
+app.post("/api/logs/sync-blockchain", requireAuth, requireRole("ADMIN"), async (req, res) => {
+  try {
+    const result = await syncPendingLogsToBlockchain(
+      `${req.user.username} (${req.user.role})`
+    );
+    res.json({
+      success: true,
+      message: `Đã đồng bộ ${result.syncedCount}/${result.totalPending} log lên Blockchain`,
+      data: result,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/logs/:id
+ * Lấy chi tiết một log
+ */
+app.get("/api/logs/:id", requireAuth, (req, res) => {
+  try {
+    const log = logOps.getById.get(req.params.id);
+    if (!log) {
+      return res.status(404).json({ success: false, error: "Không tìm thấy log" });
+    }
+    const verifyHistory = verifyOps.getByLogId.all(req.params.id);
+    res.json({ success: true, data: { log, verifyHistory } });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/logs/:id/verify
+ * Kiểm tra tính toàn vẹn của log (tất cả vai trò)
+ */
+app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
+  try {
+    const log = logOps.getById.get(req.params.id);
+    if (!log) {
+      return res.status(404).json({ success: false, error: "Không tìm thấy log" });
+    }
+
+    const currentHash = computeLogHash(log);
+
+    const result = {
+      logId: log.id,
+      dbHash: currentHash,
+      storedHash: log.hash_sha256,
+      dbIntact: currentHash === log.hash_sha256,
+      blockchainVerified: false,
+      blockchainHash: null,
+      isIntact: false,
+      message: "",
+    };
+
+    try {
+      const bcResult = await verifyOnBlockchain(log.id, currentHash);
+      result.blockchainVerified = true;
+      result.blockchainHash = bcResult.blockchainHash;
+      result.isIntact = bcResult.isIntact;
+      result.blockchainTimestamp = bcResult.blockchainTimestamp;
+      result.recorder = bcResult.recorder;
+
+      if (bcResult.isIntact) {
+        result.message = "✅ Log NGUYÊN VẸN - Hash khớp với Blockchain";
+      } else {
+        result.message = "🚨 CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI - Hash không khớp!";
+      }
+    } catch (bcError) {
+      result.isIntact = result.dbIntact;
+      result.blockchainHash = log.hash_sha256;
+      if (result.dbIntact) {
+        result.message = "⚠️ Blockchain offline/chưa ghi on-chain - Đã đối chiếu hash lưu trữ DB: NGUYÊN VẸN";
+      } else {
+        result.message = "🚨 CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI (Hash DB hiện tại khác hash gốc)!";
+      }
+    }
+
+    const actor = `${req.user.username} (${req.user.role})`;
+
+    verifyOps.insert.run({
+      log_id: log.id,
+      is_intact: result.isIntact ? 1 : 0,
+      db_hash: currentHash,
+      blockchain_hash: result.blockchainHash,
+      verified_by: actor,
+    });
+
+    auditOps.insert.run({
+      action: "LOG_VERIFIED",
+      log_id: log.id,
+      details: JSON.stringify({
+        isIntact: result.isIntact,
+        blockchainVerified: result.blockchainVerified,
+      }),
+      performed_by: actor,
+    });
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    console.error("❌ Lỗi verify:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/logs/:id/tamper
+ * Mô phỏng giả mạo log trong DB (chỉ ADMIN)
+ */
+app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const log = logOps.getById.get(req.params.id);
+    if (!log) {
+      return res.status(404).json({ success: false, error: "Không tìm thấy log" });
+    }
+
+    if (log.is_tampered) {
+      return res.status(400).json({
+        success: false,
+        error: "Log này đã bị giả mạo rồi!",
+      });
+    }
+
+    const tamperType = req.body.type || "modify";
+    const customDescription = req.body.description;
+
+    let newDescription, tamperDescription;
+
+    if (customDescription) {
+      newDescription = customDescription;
+      tamperDescription = "Nội dung bị thay đổi thủ công";
+    } else if (tamperType === "modify") {
+      newDescription = `[ĐÃ BỊ CHỈNH SỬA] ${log.description} - Kẻ tấn công đã xóa bằng chứng xâm nhập`;
+      tamperDescription = "Giả mạo loại: Chỉnh sửa mô tả log";
+    } else {
+      newDescription = "LOG_DATA_CORRUPTED";
+      tamperDescription = "Giả mạo loại: Xóa nội dung log";
+    }
+
+    let parsedRaw = {};
+    try {
+      parsedRaw = log.raw_data ? JSON.parse(log.raw_data) : {};
+    } catch {
+      parsedRaw = { raw_text: log.raw_data };
+    }
+
+    const newRawData = JSON.stringify({
+      ...parsedRaw,
+      TAMPERED: true,
+      __backup: {
+        description: log.description,
+        raw_data: log.raw_data,
+      },
+    });
+
+    logOps.markTampered.run({
+      id: log.id,
+      new_description: newDescription,
+      new_raw_data: newRawData,
+      tamper_description: tamperDescription,
+    });
+
+    auditOps.insert.run({
+      action: "LOG_TAMPERED",
+      log_id: log.id,
+      details: JSON.stringify({ tamperType, tamperDescription }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    res.json({
+      success: true,
+      message: "🎭 Đã giả mạo log thành công (chỉ trong DB, blockchain vẫn lưu hash gốc)",
+      data: {
+        logId: log.id,
+        tamperType,
+        newDescription,
+        note: "Nhấn Verify để phát hiện sự giả mạo này!",
+      },
+    });
+  } catch (error) {
+    console.error("❌ Lỗi tamper:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/logs/:id/restore
+ * Khôi phục log về trạng thái gốc ban đầu (chỉ ADMIN)
+ */
+app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const log = logOps.getById.get(req.params.id);
+    if (!log) {
+      return res.status(404).json({ success: false, error: "Log không tồn tại" });
+    }
+
+    if (!log.is_tampered) {
+      return res.status(400).json({
+        success: false,
+        error: "Log này đang ở trạng thái nguyên vẹn",
+      });
+    }
+
+    let originalDescription = log.description
+      .replace(/^\[ĐÃ BỊ CHỈNH SỬA\] /, "")
+      .split(" - Kẻ tấn công")[0];
+    let originalRawData = log.raw_data;
+
+    try {
+      const parsed = JSON.parse(log.raw_data || "{}");
+      if (parsed.__backup) {
+        originalDescription = parsed.__backup.description;
+        originalRawData = parsed.__backup.raw_data;
+      } else if (parsed.original_description) {
+        originalDescription = parsed.original_description;
+        const { TAMPERED, original_description, ...rest } = parsed;
+        originalRawData = Object.keys(rest).length ? JSON.stringify(rest) : null;
+      }
+    } catch {
+      // Giữ fallback ở trên
+    }
+
+    logOps.restore.run({
+      id: log.id,
+      original_description: originalDescription,
+      original_raw_data: originalRawData,
+    });
+
+    auditOps.insert.run({
+      action: "LOG_RESTORED",
+      log_id: log.id,
+      details: JSON.stringify({ restored: true }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    res.json({ success: true, message: "Đã khôi phục log về trạng thái ban đầu" });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * DELETE /api/logs/:id/simulate-delete
+ * Mô phỏng xóa log (chỉ ADMIN)
+ */
+app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const log = logOps.getById.get(req.params.id);
+    if (!log) {
+      return res.status(404).json({ success: false, error: "Log không tồn tại" });
+    }
+
+    deleteLogSafe(req.params.id);
+
+    auditOps.insert.run({
+      action: "LOG_DELETED",
+      log_id: req.params.id,
+      details: JSON.stringify({ deletedLog: log }),
+      performed_by: `${req.user.username} (${req.user.role})`,
+    });
+
+    res.json({
+      success: true,
+      message: "⚠️ Log đã bị XÓA khỏi database (blockchain vẫn còn hash gốc)",
+      data: { logId: req.params.id },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/verify/recent
+ * Lấy lịch sử verify gần đây
+ */
+app.get("/api/verify/recent", requireAuth, (req, res) => {
+  try {
+    const history = verifyOps.getRecent.all();
+    res.json({ success: true, data: history });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/audit
+ * Lấy audit trail
+ */
+app.get("/api/audit", requireAuth, (req, res) => {
+  try {
+    const trail = auditOps.getAll.all();
+    res.json({ success: true, data: trail });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==================== FRONTEND ROUTES ====================
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/index.html"));
+});
+
+app.get("/login", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/login.html"));
+});
+
+app.get("/logs", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/logs.html"));
+});
+
+app.get("/audit", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/audit.html"));
+});
+
+app.get("/detail/:id", (req, res) => {
+  res.sendFile(path.join(__dirname, "../frontend/detail.html"));
+});
+
+// ==================== STARTUP ====================
+
+async function startServer() {
+  console.log("\n============================================");
+  console.log("🔐 BLOCKCHAIN LOG INTEGRITY SYSTEM");
+  console.log("============================================");
+
+  initDatabase();
+  ensureDefaultUsers();
+
+  const blockchainConnected = await initBlockchain();
+  if (!blockchainConnected) {
+    console.warn("⚠️  Chạy không có blockchain - một số tính năng bị giới hạn");
+  }
+
+  // Tự động tạo dữ liệu mẫu lần đầu nếu DB chưa có log
+  if (process.env.AUTO_SEED !== "false" && logOps.count.get().total === 0) {
+    console.log("🌱 Database trống -> đang tự động khởi tạo dữ liệu mẫu...");
+    await seedSampleLogs({ performedBy: "auto-seed", markOneTampered: true });
+  }
+
+  app.listen(PORT, () => {
+    console.log(`\n🚀 Server đang chạy tại: http://localhost:${PORT}`);
+    console.log(`🔑 Đăng nhập: http://localhost:${PORT}/login`);
+    console.log(`📊 Dashboard: http://localhost:${PORT}/`);
+    console.log(`📋 Log List: http://localhost:${PORT}/logs`);
+    console.log(`📜 Audit Trail: http://localhost:${PORT}/audit`);
+    console.log("============================================\n");
+  });
+}
+
+startServer();

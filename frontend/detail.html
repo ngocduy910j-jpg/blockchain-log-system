@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chi Tiết Log – BlockLog Guard</title>
+  <meta name="description" content="Xem chi tiết log, kiểm tra tính toàn vẹn bằng Blockchain và mô phỏng giả mạo">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .detail-item { }
+    .detail-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); font-weight: 600; margin-bottom: 4px; }
+    .detail-value { font-size: 0.85rem; color: var(--text-primary); font-weight: 500; }
+
+    .hash-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .hash-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+    }
+
+    .hash-box.match { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.05); }
+    .hash-box.mismatch { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.05); }
+
+    .hash-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 6px; font-weight: 600; }
+    .hash-val { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--primary-light); word-break: break-all; line-height: 1.6; }
+
+    .timeline-item {
+      display: flex;
+      gap: 1rem;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .timeline-item:last-child { border-bottom: none; }
+    .timeline-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 768px) {
+      .detail-grid { grid-template-columns: 1fr; }
+      .hash-compare { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="toast-container"></div>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+
+  <main class="main-content">
+    <!-- Header -->
+    <header class="page-header">
+      <div>
+        <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:4px;">
+          <button onclick="history.back()" class="btn btn-ghost btn-sm">← Quay lại</button>
+          <span id="log-level-badge"></span>
+          <span id="tamper-status-badge"></span>
+        </div>
+        <h1 class="page-title" id="page-title">Chi Tiết Log</h1>
+        <p class="page-subtitle" id="log-id-display">Đang tải...</p>
+      </div>
+      <div class="flex gap-1">
+        <button class="btn btn-success" id="verify-btn" onclick="verifyIntegrity()">
+          🔍 Kiểm Tra Toàn Vẹn
+        </button>
+        <button class="btn btn-danger btn-sm" id="tamper-btn" onclick="openTamperModal()" style="display:none;">
+          🎭 Giả Mạo (Demo)
+        </button>
+        <button class="btn btn-warning btn-sm" id="restore-btn" onclick="restoreLogDetail()" style="display:none;">
+          ↩️ Khôi Phục Log
+        </button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <!-- Main content: Loading state initially -->
+      <div id="loading-state" class="loading-overlay">
+        <div class="spinner"></div>
+        <span>Đang tải chi tiết log...</span>
+      </div>
+
+      <div id="log-content" style="display:none;">
+        <!-- Top row: Log info + Blockchain -->
+        <div class="grid-2" style="margin-bottom:1.25rem;gap:1.25rem;">
+          
+          <!-- Log Details Card -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">📋 Thông Tin Log</span>
+              <span id="log-timestamp-badge" style="font-size:0.75rem;color:var(--text-muted);"></span>
+            </div>
+            <div class="detail-grid" id="log-detail-grid">
+              <!-- Injected by JS -->
+            </div>
+            <hr class="divider">
+            <div>
+              <div class="detail-label">Mô Tả Đầy Đủ</div>
+              <div id="log-description" style="font-size:0.85rem;color:var(--text-primary);line-height:1.7;"></div>
+            </div>
+          </div>
+
+          <!-- Blockchain Card -->
+          <div>
+            <div class="blockchain-card" style="margin-bottom:1rem;">
+              <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--primary-light);margin-bottom:1rem;font-weight:600;">
+                ⛓️ Thông Tin Blockchain
+              </div>
+              <div id="bc-info-grid">
+                <div class="loading-overlay" style="min-height:100px;"><div class="spinner"></div></div>
+              </div>
+            </div>
+
+            <!-- Hash SHA-256 -->
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">🔑 SHA-256 Hash</span>
+                <button onclick="copyHash()" class="btn btn-ghost btn-sm">📋 Copy</button>
+              </div>
+              <div>
+                <div class="detail-label" style="margin-bottom:6px;">Hash Được Lưu (Khi Tạo)</div>
+                <div class="hash-display" id="stored-hash">—</div>
+              </div>
+              <hr class="divider">
+              <div style="font-size:0.75rem;color:var(--text-secondary);">
+                Hash được tính từ: id, timestamp, level, IPs, ports, event_type, description, username, action, status, raw_data
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Verify Result Section -->
+        <div id="verify-result-section" style="margin-bottom:1.25rem;display:none;">
+          <div id="verify-result-card"></div>
+          
+          <!-- Hash Comparison -->
+          <div class="card" style="margin-top:1rem;">
+            <div class="card-header">
+              <span class="card-title">🔬 So Sánh Hash Chi Tiết</span>
+            </div>
+            <div class="hash-compare" id="hash-compare-grid">
+              <!-- Injected by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom row: Raw Data + Verify History -->
+        <div class="grid-2" style="gap:1.25rem;">
+          <!-- Raw Data -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🗂️ Dữ Liệu Thô</span>
+              <button onclick="toggleRawData()" class="btn btn-ghost btn-sm" id="raw-toggle-btn">Hiển thị</button>
+            </div>
+            <div id="raw-data-content" style="display:none;">
+              <pre style="background:var(--bg-elevated);border-radius:var(--radius-md);padding:1rem;font-size:0.72rem;color:var(--primary-light);overflow-x:auto;max-height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;" id="raw-data-pre"></pre>
+            </div>
+            <div id="raw-data-placeholder" style="color:var(--text-muted);font-size:0.8rem;">
+              Nhấn "Hiển thị" để xem dữ liệu thô của log...
+            </div>
+          </div>
+
+          <!-- Verify History -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🕐 Lịch Sử Kiểm Tra</span>
+            </div>
+            <div id="verify-history">
+              <div class="empty-state" style="padding:2rem;">
+                <div class="empty-state-icon">🔍</div>
+                <div class="empty-state-title">Chưa có lịch sử</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">Nhấn "Kiểm Tra Toàn Vẹn" để bắt đầu</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tamper Info (if tampered) -->
+        <div id="tamper-info-card" style="display:none;margin-top:1.25rem;">
+          <div class="card" style="border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.03);">
+            <div class="card-header">
+              <span class="card-title" style="color:var(--danger);">⚠️ Thông Tin Giả Mạo</span>
+            </div>
+            <div class="detail-grid" id="tamper-info-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Tamper Modal -->
+<div class="modal-overlay" id="tamper-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 style="color:var(--danger);">🎭 Mô Phỏng Giả Mạo</h3>
+      <button onclick="closeTamperModal()" class="btn btn-ghost btn-sm">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--danger-bg);border:1px solid rgba(239,68,68,0.3);border-radius:var(--radius-md);padding:1rem;margin-bottom:1rem;">
+        <p style="font-size:0.8rem;color:var(--text-secondary);">
+          🎭 <strong style="color:var(--danger-light);">Kịch bản:</strong> Kẻ tấn công đã xâm nhập database và chỉnh sửa nội dung log để xóa bằng chứng. 
+          Blockchain sẽ phát hiện hành vi này vì hash đã thay đổi.
+        </p>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phương Thức Giả Mạo</label>
+        <select id="detail-tamper-type" class="form-select">
+          <option value="modify">✏️ Chỉnh sửa mô tả log</option>
+          <option value="delete_field">🗑️ Làm hỏng nội dung</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nội dung thay thế (tùy chọn)</label>
+        <textarea id="detail-tamper-desc" class="form-textarea" placeholder="Để trống để dùng nội dung giả mạo mặc định..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeTamperModal()" class="btn btn-ghost">Hủy</button>
+      <button onclick="submitTamper()" class="btn btn-danger" id="tamper-submit-btn">🎭 Thực Hiện</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/shared.js"></script>
+<script>
+// ==================== GET LOG ID FROM URL ====================
+const pathParts = window.location.pathname.split('/');
+const LOG_ID = pathParts[pathParts.length - 1];
+
+let logData = null;
+let rawDataVisible = false;
+
+// ==================== INIT ====================
+const currentUser = requireLogin();
+const isAdmin = hasRole('ADMIN');
+if (currentUser) {
+  document.getElementById('sidebar-mount').innerHTML = getSidebarHTML('logs');
+  loadBlockchainStatus();
+  loadLogDetail();
+}
+
+// ==================== LOAD DETAIL ====================
+async function loadLogDetail() {
+  try {
+    const res = await apiGet(`/logs/${LOG_ID}`);
+    logData = res.data.log;
+    const verifyHistory = res.data.verifyHistory;
+
+    renderLogDetail(logData);
+    renderVerifyHistory(verifyHistory);
+    renderBlockchainInfo(logData);
+
+    document.getElementById('loading-state').style.display = 'none';
+    document.getElementById('log-content').style.display = 'block';
+  } catch(e) {
+    document.getElementById('loading-state').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">❌</div>
+        <div class="empty-state-title">Không tìm thấy log</div>
+        <div style="font-size:0.8rem;color:var(--text-muted);">${e.message}</div>
+        <a href="/logs" class="btn btn-ghost mt-2">← Quay về danh sách</a>
+      </div>`;
+  }
+}
+
+function renderLogDetail(log) {
+  document.getElementById('page-title').textContent = log.event_type;
+  document.getElementById('log-id-display').textContent = `ID: ${log.id}`;
+  document.getElementById('log-timestamp-badge').textContent = formatTimestamp(log.timestamp);
+  document.getElementById('log-level-badge').innerHTML = getLevelBadge(log.level);
+  document.getElementById('log-description').textContent = log.description;
+  
+  const tamperedBadge = log.is_tampered ? 
+    `<span class="badge badge-tampered">⚠️ ĐÃ BỊ GIẢ MẠO</span>` : 
+    `<span class="badge badge-success">✓ Nguyên vẹn</span>`;
+  document.getElementById('tamper-status-badge').innerHTML = tamperedBadge;
+
+  // Update action buttons (chỉ ADMIN mới có quyền giả mạo / khôi phục)
+  if (isAdmin) {
+    document.getElementById('tamper-btn').style.display = log.is_tampered ? 'none' : 'inline-flex';
+    document.getElementById('restore-btn').style.display = log.is_tampered ? 'inline-flex' : 'none';
+  }
+
+  // Hash
+  document.getElementById('stored-hash').textContent = log.hash_sha256 || '—';
+
+  // Detail grid
+  const details = [
+    { label: 'Log ID', value: `<code style="font-size:0.72rem;color:var(--primary-light);">${escapeHtml(log.id)}</code>` },
+    { label: 'Thời Gian', value: formatTimestamp(log.timestamp) },
+    { label: 'Cấp Độ', value: getLevelBadge(log.level) },
+    { label: 'Loại Sự Kiện', value: `<strong>${escapeHtml(log.event_type)}</strong>` },
+    { label: 'IP Nguồn', value: `<code style="color:var(--info-light);">${escapeHtml(log.source_ip || '—')}</code>` },
+    { label: 'Port Nguồn', value: escapeHtml(log.source_port || '—') },
+    { label: 'IP Đích', value: `<code style="color:var(--warning-light);">${escapeHtml(log.destination_ip || '—')}</code>` },
+    { label: 'Port Đích', value: escapeHtml(log.destination_port || '—') },
+    { label: 'Giao Thức', value: `<span class="badge badge-info">${escapeHtml(log.protocol || '—')}</span>` },
+    { label: 'Trạng Thái', value: getStatusBadge(log.status) },
+    { label: 'Người Dùng', value: escapeHtml(log.username || '—') },
+    { label: 'Hành Động', value: escapeHtml(log.action || '—') },
+  ];
+
+  document.getElementById('log-detail-grid').innerHTML = details.map(d => `
+    <div class="detail-item">
+      <div class="detail-label">${d.label}</div>
+      <div class="detail-value">${d.value}</div>
+    </div>
+  `).join('');
+
+  // Tamper info
+  if (log.is_tampered) {
+    document.getElementById('tamper-info-card').style.display = 'block';
+    document.getElementById('tamper-info-grid').innerHTML = `
+      <div><div class="detail-label">Thời Gian Giả Mạo</div><div class="detail-value">${formatTimestamp(log.tampered_at)}</div></div>
+      <div><div class="detail-label">Mô Tả Giả Mạo</div><div class="detail-value">${escapeHtml(log.tamper_description || '—')}</div></div>
+    `;
+  } else {
+    document.getElementById('tamper-info-card').style.display = 'none';
+  }
+
+  // Raw data
+  try {
+    const parsed = JSON.parse(log.raw_data || '{}');
+    document.getElementById('raw-data-pre').textContent = JSON.stringify(parsed, null, 2);
+  } catch {
+    document.getElementById('raw-data-pre').textContent = log.raw_data || '— Không có dữ liệu thô —';
+  }
+}
+
+function renderBlockchainInfo(log) {
+  const el = document.getElementById('bc-info-grid');
+  if (log.blockchain_tx_hash) {
+    el.innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
+        <div>
+          <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Trạng Thái</div>
+          <div style="font-weight:700;color:var(--success);">✅ Đã Ghi</div>
+        </div>
+        <div>
+          <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Block</div>
+          <div style="font-weight:700;color:var(--text-primary);">#${log.blockchain_block_number}</div>
+        </div>
+      </div>
+      <div style="margin-bottom:0.75rem;">
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:4px;">TX HASH</div>
+        <div class="hash-display" style="font-size:0.65rem;">${log.blockchain_tx_hash}</div>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:4px;">THỜI GIAN GHI</div>
+        <div style="font-size:0.8rem;color:var(--text-secondary);">${formatTimestamp(log.blockchain_timestamp)}</div>
+      </div>
+    `;
+  } else {
+    el.innerHTML = `
+      <div style="text-align:center;color:var(--text-muted);padding:1rem;">
+        <div style="font-size:1.5rem;margin-bottom:0.5rem;">⛓️</div>
+        <div style="font-size:0.8rem;">Chưa ghi lên Blockchain</div>
+        <div style="font-size:0.72rem;margin-top:4px;color:var(--text-muted);">Kiểm tra kết nối Hardhat node</div>
+      </div>
+    `;
+  }
+}
+
+// ==================== VERIFY ====================
+async function verifyIntegrity() {
+  const btn = document.getElementById('verify-btn');
+  btn.innerHTML = '<span class="spinner"></span> Đang verify...';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost(`/logs/${LOG_ID}/verify`);
+    const d = res.data;
+
+    // Show result section
+    document.getElementById('verify-result-section').style.display = 'block';
+
+    const isIntact = d.isIntact;
+    document.getElementById('verify-result-card').innerHTML = `
+      <div class="verify-result ${isIntact ? 'intact' : 'tampered'}">
+        <div class="verify-icon">${isIntact ? '✅' : '🚨'}</div>
+        <div>
+          <div class="verify-title">${isIntact ? 'LOG NGUYÊN VẸN' : 'PHÁT HIỆN GIẢ MẠO!'}</div>
+          <div style="font-size:0.85rem;color:var(--text-secondary);margin-top:4px;">${escapeHtml(d.message)}</div>
+          ${d.blockchainTimestamp ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">Hash ghi lên blockchain lúc: ${formatTimestamp(d.blockchainTimestamp)}</div>` : ''}
+          ${d.recorder ? `<div style="font-size:0.72rem;color:var(--text-muted);">Recorder: <code style="color:var(--primary-light);">${escapeHtml(d.recorder)}</code></div>` : ''}
+        </div>
+      </div>
+    `;
+
+    // Hash comparison
+    const dbHash = d.dbHash || '—';
+    const bcHash = d.blockchainHash || '—';
+    const match = dbHash.toLowerCase() === bcHash.toLowerCase();
+
+    document.getElementById('hash-compare-grid').innerHTML = `
+      <div class="hash-box ${match ? 'match' : 'mismatch'}">
+        <div class="hash-label">🗄️ Hash Hiện Tại (Database)</div>
+        <div class="hash-val">${dbHash}</div>
+        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✅ Khớp với Blockchain</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">❌ KHÔNG KHỚP!</div>'}
+      </div>
+      <div class="hash-box ${match ? 'match' : 'mismatch'}">
+        <div class="hash-label">⛓️ Hash Trên Blockchain (Bất Biến)</div>
+        <div class="hash-val">${bcHash}</div>
+        ${match ? '<div style="color:var(--success);font-size:0.7rem;margin-top:6px;">✅ Khớp với Database</div>' : '<div style="color:var(--danger);font-size:0.7rem;margin-top:6px;">⚠️ Hash gốc - không bị thay đổi</div>'}
+      </div>
+    `;
+
+    // Scroll to result
+    document.getElementById('verify-result-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    if (isIntact) showToast('✅ Log nguyên vẹn - Hash khớp Blockchain!', 'success');
+    else showToast('🚨 Phát hiện giả mạo! Hash không khớp!', 'error', 8000);
+
+    // Reload verify history
+    loadLogDetail();
+  } catch(e) {
+    showToast('❌ Lỗi verify: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = '🔍 Kiểm Tra Toàn Vẹn';
+    btn.disabled = false;
+  }
+}
+
+// ==================== VERIFY HISTORY ====================
+function renderVerifyHistory(history) {
+  const el = document.getElementById('verify-history');
+  if (!history.length) return;
+
+  el.innerHTML = history.map(h => `
+    <div class="timeline-item">
+      <div class="timeline-dot" style="background:${h.is_intact ? 'var(--success)' : 'var(--danger)'};"></div>
+      <div style="flex:1;">
+        <div class="flex items-center justify-between">
+          <span style="font-size:0.8rem;font-weight:600;color:${h.is_intact ? 'var(--success)' : 'var(--danger)'};">
+            ${h.is_intact ? '✅ Nguyên vẹn' : '🚨 Phát hiện giả mạo'}
+          </span>
+          <span style="font-size:0.7rem;color:var(--text-muted);">${formatTimestamp(h.verified_at)}</span>
+        </div>
+        <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">
+          DB Hash: <code style="color:var(--primary-light);">${shortHash(h.db_hash || '')}</code>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ==================== TAMPER ====================
+function openTamperModal() { document.getElementById('tamper-modal').classList.add('show'); }
+function closeTamperModal() { document.getElementById('tamper-modal').classList.remove('show'); }
+
+async function submitTamper() {
+  const btn = document.getElementById('tamper-submit-btn');
+  btn.innerHTML = '<span class="spinner"></span> Đang thực hiện...';
+  btn.disabled = true;
+
+  try {
+    const res = await apiPost(`/logs/${LOG_ID}/tamper`, {
+      type: document.getElementById('detail-tamper-type').value,
+      description: document.getElementById('detail-tamper-desc').value || undefined,
+    });
+
+    if (res.success) {
+      showToast('🎭 Đã giả mạo! Hãy nhấn "Kiểm Tra Toàn Vẹn" để phát hiện.', 'warning', 8000);
+      closeTamperModal();
+      await loadLogDetail();
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch(e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.innerHTML = '🎭 Thực Hiện';
+    btn.disabled = false;
+  }
+}
+
+async function restoreLogDetail() {
+  if (!confirm('Khôi phục log về trạng thái gốc ban đầu?')) return;
+  const btn = document.getElementById('restore-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Đang khôi phục...';
+  try {
+    const res = await apiPost(`/logs/${LOG_ID}/restore`);
+    if (res.success) {
+      showToast('✅ Đã khôi phục log về trạng thái ban đầu', 'success');
+      await loadLogDetail();
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch (e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '↩️ Khôi Phục Log';
+  }
+}
+
+// ==================== UTILS ====================
+function toggleRawData() {
+  rawDataVisible = !rawDataVisible;
+  document.getElementById('raw-data-content').style.display = rawDataVisible ? 'block' : 'none';
+  document.getElementById('raw-data-placeholder').style.display = rawDataVisible ? 'none' : 'block';
+  document.getElementById('raw-toggle-btn').textContent = rawDataVisible ? 'Ẩn' : 'Hiển thị';
+}
+
+function copyHash() {
+  const hash = document.getElementById('stored-hash').textContent;
+  navigator.clipboard.writeText(hash).then(() => showToast('📋 Đã copy hash!', 'success', 2000));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+const { ethers } = require("ethers");
+const fs = require("fs");
+const path = require("path");
+const { loadEnvFile } = require("./auth");
+
+loadEnvFile();
+
+// ==================== LOAD DEPLOYMENT CONFIG ====================
+let deploymentConfig = null;
+let contract = null;
+let provider = null;
+let signer = null;
+
+/**
+ * Load thông tin contract đã deploy
+ */
+function loadDeploymentConfig() {
+  const configPath = path.join(__dirname, "config/deployment.json");
+  if (!fs.existsSync(configPath)) {
+    console.warn(
+      "⚠️  Chưa có deployment.json - chạy 'npm run deploy' trước!"
+    );
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(configPath, "utf8"));
+}
+
+/**
+ * Khởi tạo kết nối Blockchain
+ */
+async function initBlockchain() {
+  try {
+    deploymentConfig = loadDeploymentConfig();
+    if (!deploymentConfig) {
+      return false;
+    }
+
+    // Kết nối đến Hardhat node hoặc Ganache
+    const rpcUrl = process.env.BLOCKCHAIN_RPC || "http://127.0.0.1:8545";
+    provider = new ethers.JsonRpcProvider(rpcUrl);
+
+    // Test kết nối
+    const network = await provider.getNetwork();
+    console.log(`🔗 Kết nối Blockchain thành công! Network: ${network.name}, ChainId: ${network.chainId}`);
+
+    // Lấy signer (account đầu tiên của hardhat node)
+    const privateKey =
+      process.env.PRIVATE_KEY ||
+      "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // hardhat account #0
+    signer = new ethers.Wallet(privateKey, provider);
+    console.log(`📌 Signer address: ${signer.address}`);
+
+    // Khởi tạo contract instance
+    contract = new ethers.Contract(
+      deploymentConfig.contractAddress,
+      deploymentConfig.abi,
+      signer
+    );
+
+    console.log(`📜 Contract address: ${deploymentConfig.contractAddress}`);
+    return true;
+  } catch (error) {
+    console.error("❌ Lỗi kết nối blockchain:", error.message);
+    return false;
+  }
+}
+
+/**
+ * Lưu hash của log lên Blockchain
+ * @param {string} logId - ID của log
+ * @param {string} hashHex - Hash SHA-256 dạng hex string
+ * @returns {Object} Transaction receipt
+ */
+async function storeHashOnBlockchain(logId, hashHex) {
+  if (!contract) {
+    throw new Error("Chưa kết nối blockchain! Gọi initBlockchain() trước.");
+  }
+
+  // Chuyển hash hex string sang bytes32
+  const hashBytes32 = ethers.zeroPadValue("0x" + hashHex, 32);
+
+  console.log(`⛓️  Đang ghi hash lên blockchain...`);
+  console.log(`   LogID: ${logId}`);
+  console.log(`   Hash: ${hashBytes32}`);
+
+  const tx = await contract.storeLogHash(logId, hashBytes32);
+  const receipt = await tx.wait();
+
+  console.log(`✅ Ghi thành công! TX Hash: ${receipt.hash}`);
+  console.log(`   Block Number: ${receipt.blockNumber}`);
+
+  return {
+    txHash: receipt.hash,
+    blockNumber: receipt.blockNumber,
+    gasUsed: receipt.gasUsed.toString(),
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/**
+ * Lấy hash từ Blockchain
+ * @param {string} logId - ID của log
+ * @returns {Object} Hash và thông tin từ blockchain
+ */
+async function getHashFromBlockchain(logId) {
+  if (!contract) {
+    throw new Error("Chưa kết nối blockchain!");
+  }
+
+  const [hashValue, timestamp, recorder] = await contract.getLogHash(logId);
+
+  return {
+    hashValue: hashValue.replace("0x", "").toLowerCase(),
+    timestamp: new Date(Number(timestamp) * 1000).toISOString(),
+    recorder: recorder,
+  };
+}
+
+/**
+ * Verify tính toàn vẹn của log trên Blockchain
+ * @param {string} logId - ID của log
+ * @param {string} currentHashHex - Hash hiện tại tính từ nội dung log trong DB
+ * @returns {boolean} true nếu nguyên vẹn
+ */
+async function verifyOnBlockchain(logId, currentHashHex) {
+  if (!contract) {
+    throw new Error("Chưa kết nối blockchain!");
+  }
+
+  // Lấy hash từ blockchain
+  const blockchainData = await getHashFromBlockchain(logId);
+  const blockchainHash = blockchainData.hashValue.toLowerCase();
+  const currentHash = currentHashHex.toLowerCase();
+
+  const isIntact = blockchainHash === currentHash;
+
+  return {
+    isIntact,
+    blockchainHash,
+    currentHash,
+    blockchainTimestamp: blockchainData.timestamp,
+    recorder: blockchainData.recorder,
+  };
+}
+
+/**
+ * Kiểm tra log đã được ghi lên blockchain chưa
+ */
+async function isLogOnBlockchain(logId) {
+  if (!contract) return false;
+  try {
+    return await contract.isLogRecorded(logId);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lấy tổng số log trên blockchain
+ */
+async function getTotalLogsOnChain() {
+  if (!contract) return 0;
+  try {
+    const total = await contract.getTotalLogs();
+    return Number(total);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Kiểm tra trạng thái kết nối blockchain
+ */
+async function getBlockchainStatus() {
+  try {
+    if (!provider || !contract) {
+      return { connected: false, message: "Chưa kết nối" };
+    }
+    const blockNumber = await provider.getBlockNumber();
+    const network = await provider.getNetwork();
+    const totalLogs = await getTotalLogsOnChain();
+    return {
+      connected: true,
+      blockNumber,
+      network: network.name,
+      chainId: Number(network.chainId),
+      contractAddress: deploymentConfig?.contractAddress,
+      totalLogsOnChain: totalLogs,
+    };
+  } catch (error) {
+    return { connected: false, message: error.message };
+  }
+}
+
+module.exports = {
+  initBlockchain,
+  storeHashOnBlockchain,
+  getHashFromBlockchain,
+  verifyOnBlockchain,
+  isLogOnBlockchain,
+  getTotalLogsOnChain,
+  getBlockchainStatus,
+};

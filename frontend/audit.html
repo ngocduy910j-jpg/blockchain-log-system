@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Trail & Tài Khoản – BlockLog Guard</title>
+  <meta name="description" content="Nhật ký kiểm toán hệ thống, lịch sử xác minh toàn vẹn và quản lý phân quyền người dùng">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="toast-container"></div>
+<div class="app-layout">
+  <div id="sidebar-mount"></div>
+
+  <main class="main-content">
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">📜 Audit Trail & Phân Quyền</h1>
+        <p class="page-subtitle">Theo dõi mọi thao tác trên hệ thống, lịch sử verify và quản lý tài khoản</p>
+      </div>
+      <div class="flex gap-1">
+        <button class="btn btn-ghost btn-sm" onclick="refreshAuditPage()">🔄 Làm mới</button>
+        <button class="btn btn-primary btn-sm" id="btn-new-user" onclick="openUserModal()" style="display:none;">➕ Thêm Tài Khoản</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <!-- Role Permissions / Admin User Management -->
+      <div class="card mb-3" style="margin-bottom:1.25rem;">
+        <div class="card-header">
+          <span class="card-title" id="users-card-title">👥 Phân Quyền Tài Khoản</span>
+          <span id="current-role-badge"></span>
+        </div>
+
+        <div id="admin-users-section" style="display:none;">
+          <div class="table-container" style="border:none;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Họ Tên</th>
+                  <th>Email</th>
+                  <th>Vai Trò</th>
+                  <th>Trạng Thái</th>
+                  <th>Đăng Nhập Gần Nhất</th>
+                  <th style="text-align:center;">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="non-admin-role-info" style="display:none;font-size:0.83rem;color:var(--text-secondary);line-height:1.6;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.75rem;">
+            <div style="background:var(--bg-elevated);padding:0.85rem;border-radius:var(--radius-md);border:1px solid var(--border);">
+              <div style="margin-bottom:4px;"><span class="badge badge-critical">🛡️ ADMIN</span></div>
+              <div>Toàn quyền quản trị, thêm/tạo mẫu log, đồng bộ Blockchain, mô phỏng giả mạo/khôi phục và quản lý người dùng.</div>
+            </div>
+            <div style="background:var(--bg-elevated);padding:0.85rem;border-radius:var(--radius-md);border:1px solid var(--border);">
+              <div style="margin-bottom:4px;"><span class="badge badge-info">🔎 ANALYST</span></div>
+              <div>Giám sát Dashboard, xem/tìm kiếm log, ghi log an ninh mới lên Blockchain, Verify toàn vẹn và xem Audit Trail.</div>
+            </div>
+            <div style="background:var(--bg-elevated);padding:0.85rem;border-radius:var(--radius-md);border:1px solid var(--border);">
+              <div style="margin-bottom:4px;"><span class="badge badge-success">📋 AUDITOR</span></div>
+              <div>Chỉ đọc & kiểm toán: xem Dashboard, danh sách log, thực hiện Verify toàn vẹn và đối chiếu Audit Trail.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Grid: Audit Trail + Recent Verifications -->
+      <div class="grid-2" style="gap:1.25rem;">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📝 Nhật Ký Thao Tác (Audit Trail)</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);" id="audit-count">—</span>
+          </div>
+          <div id="audit-list" style="max-height:460px;overflow-y:auto;">
+            <div class="loading-overlay"><div class="spinner"></div><span>Đang tải...</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🔍 Lịch Sử Verify Gần Đây</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);" id="verify-count">—</span>
+          </div>
+          <div id="recent-verify-list" style="max-height:460px;overflow-y:auto;">
+            <div class="loading-overlay"><div class="spinner"></div><span>Đang tải...</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Create User Modal (Admin only) -->
+<div class="modal-overlay" id="user-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>➕ Thêm Tài Khoản Mới</h3>
+      <button onclick="closeUserModal()" class="btn btn-ghost btn-sm">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Tên đăng nhập *</label>
+          <input type="text" id="new-user-username" class="form-input" placeholder="vd: analyst02">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mật khẩu * (tối thiểu 6 ký tự)</label>
+          <input type="password" id="new-user-password" class="form-input" placeholder="••••••">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Họ và tên *</label>
+          <input type="text" id="new-user-fullname" class="form-input" placeholder="Nguyễn Văn A">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Vai trò *</label>
+          <select id="new-user-role" class="form-select">
+            <option value="ANALYST">ANALYST (Chuyên viên SOC)</option>
+            <option value="AUDITOR">AUDITOR (Kiểm toán viên)</option>
+            <option value="ADMIN">ADMIN (Quản trị viên)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input type="email" id="new-user-email" class="form-input" placeholder="user@blocklog.local">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeUserModal()" class="btn btn-ghost">Hủy</button>
+      <button onclick="submitNewUser()" class="btn btn-primary" id="submit-user-btn">💾 Tạo Tài Khoản</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script>
+const currentUser = requireLogin();
+const isAdmin = hasRole('ADMIN');
+
+if (currentUser) {
+  document.getElementById('sidebar-mount').innerHTML = getSidebarHTML('audit');
+  document.getElementById('current-role-badge').innerHTML = `Vai trò hiện tại: ${getRoleLabel(currentUser.role)}`;
+
+  if (isAdmin) {
+    document.getElementById('users-card-title').textContent = '👥 Quản Lý Tài Khoản & Phân Quyền';
+    document.getElementById('btn-new-user').style.display = 'inline-flex';
+    document.getElementById('admin-users-section').style.display = 'block';
+  } else {
+    document.getElementById('non-admin-role-info').style.display = 'block';
+  }
+
+  loadBlockchainStatus();
+  refreshAuditPage();
+}
+
+async function refreshAuditPage() {
+  const tasks = [loadAuditTrail(), loadRecentVerifications()];
+  if (isAdmin) tasks.push(loadUsers());
+  await Promise.all(tasks);
+}
+
+async function loadUsers() {
+  const tbody = document.getElementById('users-tbody');
+  try {
+    const res = await apiGet('/users');
+    const users = res.data || [];
+    tbody.innerHTML = users.map(u => `
+      <tr>
+        <td><code>@${escapeHtml(u.username)}</code></td>
+        <td class="td-primary">${escapeHtml(u.full_name)}</td>
+        <td>${escapeHtml(u.email || '—')}</td>
+        <td>${getRoleLabel(u.role)}</td>
+        <td>${u.is_active ? '<span class="badge badge-success">Hoạt động</span>' : '<span class="badge badge-danger">Đã khóa</span>'}</td>
+        <td style="font-size:0.75rem;">${formatTimestamp(u.last_login)}</td>
+        <td style="text-align:center;">
+          ${u.id !== currentUser.id
+            ? `<button class="btn btn-ghost btn-sm" onclick="toggleUserStatus(${u.id})">${u.is_active ? '🔒 Khóa' : '🔓 Mở'}</button>`
+            : '<span style="font-size:0.72rem;color:var(--text-muted);">Đang đăng nhập</span>'}
+        </td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Lỗi tải danh sách tài khoản: ${escapeHtml(e.message)}</div></td></tr>`;
+  }
+}
+
+async function toggleUserStatus(userId) {
+  try {
+    const res = await apiPatch(`/users/${userId}/toggle`);
+    if (res.success) {
+      showToast('✅ ' + res.message, 'success');
+      await Promise.all([loadUsers(), loadAuditTrail()]);
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch (e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  }
+}
+
+async function loadAuditTrail() {
+  const el = document.getElementById('audit-list');
+  try {
+    const res = await apiGet('/audit');
+    const items = res.data || [];
+    document.getElementById('audit-count').textContent = `${items.length} bản ghi`;
+    if (!items.length) {
+      el.innerHTML = '<div class="empty-state"><div>Chưa có nhật ký thao tác</div></div>';
+      return;
+    }
+    el.innerHTML = items.map(item => `
+      <div style="padding:0.7rem 0;border-bottom:1px solid var(--border);">
+        <div class="flex items-center justify-between" style="gap:0.5rem;">
+          <span class="badge badge-info">${escapeHtml(item.action)}</span>
+          <span style="font-size:0.7rem;color:var(--text-muted);">${formatTimestamp(item.performed_at)}</span>
+        </div>
+        <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:4px;">
+          Thực hiện bởi: <strong style="color:var(--text-primary);">${escapeHtml(item.performed_by || 'system')}</strong>
+          ${item.log_id ? ` • Log: <a href="/detail/${encodeURIComponent(item.log_id)}" style="color:var(--primary-light);">${escapeHtml(item.log_id)}</a>` : ''}
+        </div>
+        ${item.details ? `<div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;word-break:break-all;">${escapeHtml(item.details)}</div>` : ''}
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="empty-state"><div>Lỗi tải Audit Trail: ${escapeHtml(e.message)}</div></div>`;
+  }
+}
+
+async function loadRecentVerifications() {
+  const el = document.getElementById('recent-verify-list');
+  try {
+    const res = await apiGet('/verify/recent');
+    const items = res.data || [];
+    document.getElementById('verify-count').textContent = `${items.length} lượt verify`;
+    if (!items.length) {
+      el.innerHTML = '<div class="empty-state"><div>Chưa có lịch sử kiểm tra</div></div>';
+      return;
+    }
+    el.innerHTML = items.map(h => `
+      <div style="padding:0.7rem 0;border-bottom:1px solid var(--border);">
+        <div class="flex items-center justify-between" style="gap:0.5rem;">
+          <span style="font-size:0.8rem;font-weight:600;color:${h.is_intact ? 'var(--success)' : 'var(--danger)'};">
+            ${h.is_intact ? '✅ Nguyên vẹn' : '🚨 Phát hiện giả mạo'}
+          </span>
+          <span style="font-size:0.7rem;color:var(--text-muted);">${formatTimestamp(h.verified_at)}</span>
+        </div>
+        <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:4px;">
+          Log: <a href="/detail/${encodeURIComponent(h.log_id)}" style="color:var(--primary-light);">${escapeHtml(h.log_id)}</a>
+          ${h.event_type ? ` (${escapeHtml(h.event_type)})` : ''}
+          • Bởi: <strong>${escapeHtml(h.verified_by || 'system')}</strong>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="empty-state"><div>Lỗi tải lịch sử verify: ${escapeHtml(e.message)}</div></div>`;
+  }
+}
+
+function openUserModal() { document.getElementById('user-modal').classList.add('show'); }
+function closeUserModal() { document.getElementById('user-modal').classList.remove('show'); }
+
+async function submitNewUser() {
+  const username = document.getElementById('new-user-username').value.trim();
+  const password = document.getElementById('new-user-password').value;
+  const full_name = document.getElementById('new-user-fullname').value.trim();
+  const role = document.getElementById('new-user-role').value;
+  const email = document.getElementById('new-user-email').value.trim();
+
+  if (!username || !password || !full_name) {
+    showToast('Vui lòng điền đầy đủ thông tin bắt buộc', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('submit-user-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Đang tạo...';
+  try {
+    const res = await apiPost('/users', { username, password, full_name, role, email });
+    if (res.success) {
+      showToast('✅ Đã tạo tài khoản mới', 'success');
+      closeUserModal();
+      document.getElementById('new-user-username').value = '';
+      document.getElementById('new-user-password').value = '';
+      document.getElementById('new-user-fullname').value = '';
+      document.getElementById('new-user-email').value = '';
+      await Promise.all([loadUsers(), loadAuditTrail()]);
+    } else {
+      showToast('❌ ' + res.error, 'error');
+    }
+  } catch (e) {
+    showToast('❌ Lỗi: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '💾 Tạo Tài Khoản';
+  }
+}
+</script>
+</body>
+</html>

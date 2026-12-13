@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard – BlockLog Guard | Bảo Vệ Toàn Vẹn Log Blockchain</title>
+  <meta name="description"
+    content="Hệ thống bảo vệ tính toàn vẹn log an ninh mạng bằng công nghệ Blockchain và SHA-256">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+  <div id="toast-container"></div>
+  <div class="app-layout">
+    <!-- Sidebar injected by JS -->
+    <div id="sidebar-mount"></div>
+
+    <main class="main-content">
+      <!-- Header -->
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">📊 Dashboard Tổng Quan</h1>
+          <p class="page-subtitle">Giám sát toàn bộ log an ninh mạng theo thời gian thực</p>
+        </div>
+        <div class="flex gap-1">
+          <button class="btn btn-ghost btn-sm" onclick="refreshDashboard()">🔄 Làm mới</button>
+          <button class="btn btn-ghost btn-sm" id="btn-sync-bc" onclick="syncBlockchain()" style="display:none;">⛓️ Đồng bộ On-Chain</button>
+          <button class="btn btn-primary btn-sm" id="btn-header-seed" onclick="showSeedModal()">⚡ Tạo Log Mẫu</button>
+        </div>
+      </header>
+
+      <div class="page-body">
+        <!-- Stats Grid -->
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-card primary">
+            <div class="stat-icon primary">📋</div>
+            <div>
+              <div class="stat-value" id="stat-total">—</div>
+              <div class="stat-label">Tổng Log</div>
+            </div>
+          </div>
+          <div class="stat-card danger">
+            <div class="stat-icon danger">🔴</div>
+            <div>
+              <div class="stat-value" id="stat-critical">—</div>
+              <div class="stat-label">Critical</div>
+            </div>
+          </div>
+          <div class="stat-card warning">
+            <div class="stat-icon warning">🟠</div>
+            <div>
+              <div class="stat-value" id="stat-error">—</div>
+              <div class="stat-label">Error</div>
+            </div>
+          </div>
+          <div class="stat-card info">
+            <div class="stat-icon info">🟡</div>
+            <div>
+              <div class="stat-value" id="stat-warning">—</div>
+              <div class="stat-label">Warning</div>
+            </div>
+          </div>
+          <div class="stat-card success">
+            <div class="stat-icon success">⛓️</div>
+            <div>
+              <div class="stat-value" id="stat-blockchain">—</div>
+              <div class="stat-label">Trên Blockchain</div>
+            </div>
+          </div>
+          <div class="stat-card purple">
+            <div class="stat-icon purple">⚠️</div>
+            <div>
+              <div class="stat-value" id="stat-tampered">—</div>
+              <div class="stat-label">Bị Giả Mạo</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts & Recent -->
+        <div class="grid-2" style="gap:1.25rem;margin-bottom:1.25rem;">
+          <!-- Log Chart -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">📈 Phân Bố Log Theo Cấp Độ (7 Ngày)</span>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="chart-level"></canvas>
+            </div>
+          </div>
+
+          <!-- Pie Chart -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🥧 Tỷ Lệ Phân Loại Log</span>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="chart-pie"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Logs & Blockchain Info -->
+        <div class="grid-2" style="gap:1.25rem;">
+          <!-- Recent Logs -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">🕐 Log Gần Đây</span>
+              <a href="/logs" class="btn btn-ghost btn-sm">Xem tất cả →</a>
+            </div>
+            <div id="recent-logs-list">
+              <div class="loading-overlay">
+                <div class="spinner"></div>
+                <span>Đang tải...</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Blockchain Status -->
+          <div>
+            <div class="blockchain-card mb-2" style="margin-bottom:1rem;">
+              <div
+                style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--primary-light);margin-bottom:0.75rem;font-weight:600;">
+                ⛓️ Trạng Thái Blockchain</div>
+              <div id="bc-detail" class="loading-overlay" style="min-height:120px;">
+                <div class="spinner"></div>
+              </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">⚡ Thao Tác Nhanh</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                <button onclick="window.location.href='/logs'" class="btn btn-primary"
+                  style="width:100%;justify-content:center;">
+                  📋 Xem Danh Sách Log
+                </button>
+                <button onclick="window.location.href='/logs?mode=verify'" class="btn btn-success"
+                  style="width:100%;justify-content:center;">
+                  🔍 Verify Toàn Vẹn Log
+                </button>
+                <button onclick="window.location.href='/logs?mode=tamper'" class="btn btn-danger" id="btn-quick-tamper"
+                  style="width:100%;justify-content:center;">
+                  🎭 Demo Giả Mạo Log
+                </button>
+                <button onclick="showSeedModal()" class="btn btn-ghost" id="btn-quick-seed" style="width:100%;justify-content:center;">
+                  ⚡ Tạo Dữ Liệu Mẫu
+                </button>
+                <button onclick="window.location.href='/audit'" class="btn btn-ghost" style="width:100%;justify-content:center;">
+                  📜 Xem Audit Trail
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Seed Modal -->
+  <div class="modal-overlay" id="seed-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚡ Tạo Dữ Liệu Log Mẫu</h3>
+        <button onclick="closeSeedModal()" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="color:var(--text-secondary);font-size:0.85rem;margin-bottom:1rem;">
+          Hệ thống sẽ tạo <strong style="color:var(--text-primary)">10 log an ninh mạng mẫu</strong> (brute force, SQL
+          injection, malware...) và ghi hash SHA-256 lên Blockchain.
+        </p>
+        <div
+          style="background:var(--bg-elevated);border-radius:var(--radius-md);padding:1rem;font-size:0.8rem;color:var(--text-secondary);">
+          <div>✓ Tạo log với các cấp độ: CRITICAL, ERROR, WARNING, INFO</div>
+          <div>✓ Tính SHA-256 hash cho mỗi log</div>
+          <div>✓ Ghi hash lên Smart Contract trên Blockchain</div>
+          <div>✓ Sẵn sàng để demo Verify và Giả mạo</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeSeedModal()" class="btn btn-ghost">Hủy</button>
+        <button onclick="seedData()" class="btn btn-primary" id="seed-btn">⚡ Tạo Ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/shared.js"></script>
+  <script>
+    // ==================== INIT ====================
+    const currentUser = requireLogin();
+    const isAdmin = hasRole('ADMIN');
+    if (currentUser) {
+      document.getElementById('sidebar-mount').innerHTML = getSidebarHTML('dashboard');
+      if (!isAdmin) {
+        document.getElementById('btn-header-seed').style.display = 'none';
+        document.getElementById('btn-quick-tamper').style.display = 'none';
+        document.getElementById('btn-quick-seed').style.display = 'none';
+      }
+      loadBlockchainStatus();
+      setInterval(loadBlockchainStatus, 15000);
+    }
+
+    async function refreshDashboard() {
+      await Promise.all([loadStats(), loadRecentLogs(), loadBlockchainDetail()]);
+    }
+
+    // ==================== STATS ====================
+    async function loadStats() {
+      try {
+        const res = await apiGet('/logs/stats');
+        const { stats } = res.data;
+
+        document.getElementById('stat-total').textContent = stats.total;
+        document.getElementById('stat-critical').textContent = stats.critical;
+        document.getElementById('stat-error').textContent = stats.error;
+        document.getElementById('stat-warning').textContent = stats.warning;
+        document.getElementById('stat-blockchain').textContent = stats.on_blockchain;
+        document.getElementById('stat-tampered').textContent = stats.tampered;
+
+        if (isAdmin && stats.total > stats.on_blockchain) {
+          document.getElementById('btn-sync-bc').style.display = 'inline-flex';
+        } else {
+          document.getElementById('btn-sync-bc').style.display = 'none';
+        }
+
+        renderCharts(stats, res.data.recentByLevel);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // ==================== CHARTS ====================
+    let chartLevel, chartPie;
+
+    function renderCharts(stats, recentByLevel) {
+      // Pie Chart
+      const pieCtx = document.getElementById('chart-pie').getContext('2d');
+      if (chartPie) chartPie.destroy();
+      chartPie = new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Critical', 'Error', 'Warning', 'Info'],
+          datasets: [{
+            data: [stats.critical, stats.error, stats.warning, stats.info],
+            backgroundColor: ['#8b5cf6', '#ef4444', '#f59e0b', '#3b82f6'],
+            borderWidth: 2,
+            borderColor: '#13152a',
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '65%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#9ca3af', padding: 15, font: { size: 11 } }
+            }
+          }
+        }
+      });
+
+      // Bar Chart by level over time
+      const levelCtx = document.getElementById('chart-level').getContext('2d');
+      if (chartLevel) chartLevel.destroy();
+
+      // Process data
+      const dates = [...new Set(recentByLevel.map(r => r.date))].sort();
+      const levels = ['CRITICAL', 'ERROR', 'WARNING', 'INFO'];
+      const colors = { CRITICAL: '#8b5cf6', ERROR: '#ef4444', WARNING: '#f59e0b', INFO: '#3b82f6' };
+
+      const datasets = levels.map(level => ({
+        label: level,
+        data: dates.map(date => {
+          const found = recentByLevel.find(r => r.date === date && r.level === level);
+          return found ? found.count : 0;
+        }),
+        backgroundColor: colors[level] + '99',
+        borderColor: colors[level],
+        borderWidth: 1,
+        borderRadius: 4,
+      }));
+
+      chartLevel = new Chart(levelCtx, {
+        type: 'bar',
+        data: { labels: dates.map(d => d.substring(5)), datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#9ca3af', font: { size: 10 } }
+            }
+          },
+          scales: {
+            x: { stacked: true, ticks: { color: '#6b7280', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { stacked: true, ticks: { color: '#6b7280', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } }
+          }
+        }
+      });
+    }
+
+    // ==================== RECENT LOGS ====================
+    async function loadRecentLogs() {
+      try {
+        const res = await apiGet('/logs?limit=6&page=1');
+        const { logs } = res.data;
+        const container = document.getElementById('recent-logs-list');
+
+        if (!logs.length) {
+          container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">📭</div>
+          <div class="empty-state-title">Chưa có log nào</div>
+          ${isAdmin ? '<button onclick="showSeedModal()" class="btn btn-primary btn-sm mt-2">Tạo log mẫu</button>' : ''}
+        </div>`;
+          return;
+        }
+
+        container.innerHTML = logs.map(log => `
+      <div style="padding:0.75rem 0;border-bottom:1px solid var(--border);cursor:pointer;" 
+           onclick="window.location.href='/detail/${encodeURIComponent(log.id)}'"
+           onmouseenter="this.style.background='var(--bg-elevated)'"
+           onmouseleave="this.style.background=''">
+        <div class="flex items-center justify-between" style="gap:0.5rem;">
+          <div class="flex items-center gap-1" style="flex:1;min-width:0;">
+            ${getLevelBadge(log.level)}
+            <span style="font-size:0.8rem;color:var(--text-primary);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(log.event_type)}</span>
+            ${log.is_tampered ? '<span class="badge badge-tampered">⚠️</span>' : ''}
+          </div>
+          <span style="font-size:0.7rem;color:var(--text-muted);flex-shrink:0;">${formatTimestamp(log.timestamp).split(',')[0]}</span>
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:0.25rem;">
+          ${escapeHtml(log.description)}
+        </div>
+      </div>
+    `).join('');
+      } catch (e) {
+        document.getElementById('recent-logs-list').innerHTML = `<div class="empty-state"><div>Lỗi tải dữ liệu</div></div>`;
+      }
+    }
+
+    // ==================== BLOCKCHAIN DETAIL ====================
+    async function loadBlockchainDetail() {
+      try {
+        const res = await apiGet('/blockchain/status');
+        const s = res.data;
+        const el = document.getElementById('bc-detail');
+
+        if (s.connected) {
+          el.style.minHeight = '';
+          el.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div>
+            <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Trạng Thái</div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--success);">🟢 Kết Nối</div>
+          </div>
+          <div>
+            <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Block Hiện Tại</div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--text-primary);">#${s.blockNumber}</div>
+          </div>
+          <div>
+            <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Chain ID</div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--text-primary);">${s.chainId}</div>
+          </div>
+          <div>
+            <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;">Log On-Chain</div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--primary-light);">${s.totalLogsOnChain}</div>
+          </div>
+        </div>
+        <hr class="divider">
+        <div>
+          <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:4px;">CONTRACT ADDRESS</div>
+          <div class="hash-display" style="font-size:0.65rem;">${s.contractAddress || '—'}</div>
+        </div>
+      `;
+        } else {
+          el.innerHTML = `
+        <div style="text-align:center;color:var(--danger);">
+          <div style="font-size:1.5rem;margin-bottom:0.5rem;">🔴</div>
+          <div style="font-weight:600;">Blockchain Offline</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;">Chạy: npm run node</div>
+        </div>
+      `;
+        }
+      } catch (e) {
+        document.getElementById('bc-detail').innerHTML = `<div style="color:var(--danger);text-align:center;">Lỗi kết nối</div>`;
+      }
+    }
+
+    // ==================== SEED ====================
+    function showSeedModal() { document.getElementById('seed-modal').classList.add('show'); }
+    function closeSeedModal() { document.getElementById('seed-modal').classList.remove('show'); }
+
+    async function seedData() {
+      const btn = document.getElementById('seed-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Đang tạo...';
+
+      try {
+        const res = await apiPost('/logs/seed');
+        if (res.success) {
+          showToast(`✅ ${res.message}`, 'success');
+          closeSeedModal();
+          await refreshDashboard();
+        } else {
+          showToast('❌ ' + res.error, 'error');
+        }
+      } catch (e) {
+        showToast('❌ Lỗi kết nối server', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '⚡ Tạo Ngay';
+      }
+    }
+
+    async function syncBlockchain() {
+      const btn = document.getElementById('btn-sync-bc');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Đang đồng bộ...';
+      try {
+        const res = await apiPost('/logs/sync-blockchain');
+        if (res.success) {
+          showToast(`⛓️ ${res.message}`, 'success');
+          await refreshDashboard();
+        } else {
+          showToast('❌ ' + res.error, 'error');
+        }
+      } catch (e) {
+        showToast('❌ Lỗi đồng bộ: ' + e.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '⛓️ Đồng bộ On-Chain';
+      }
+    }
+
+    // ==================== START ====================
+    if (currentUser) refreshDashboard();
+  </script>
+</body>
+
+</html>

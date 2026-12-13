@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đăng Nhập – BlockLog Guard</title>
+  <meta name="description" content="Đăng nhập hệ thống bảo vệ toàn vẹn log an ninh mạng bằng Blockchain">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .login-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      background: var(--grad-bg);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      padding: 2.25rem;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: var(--radius-md);
+      background: var(--grad-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      box-shadow: var(--shadow-glow);
+    }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+
+  <div class="login-wrapper">
+    <div class="card login-card">
+      <div class="brand-badge">
+        <div class="brand-icon">🔐</div>
+        <div>
+          <div style="font-size:1.25rem;font-weight:800;color:var(--text-primary);">BlockLog Guard</div>
+          <div style="font-size:0.7rem;letter-spacing:0.12em;color:var(--primary-light);font-weight:600;">BLOCKCHAIN LOG INTEGRITY</div>
+        </div>
+      </div>
+
+      <h1 style="font-size:1.35rem;font-weight:700;color:var(--text-primary);margin-bottom:0.4rem;">Đăng Nhập Hệ Thống</h1>
+      <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.5rem;">
+        Vui lòng nhập tài khoản được cấp để truy cập hệ thống giám sát và xác minh toàn vẹn log.
+      </p>
+
+      <form id="login-form" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label class="form-label" for="username">Tên đăng nhập</label>
+          <input type="text" id="username" class="form-input" placeholder="Nhập tên đăng nhập" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Mật khẩu</label>
+          <input type="password" id="password" class="form-input" placeholder="Nhập mật khẩu" required autocomplete="current-password">
+        </div>
+
+        <div id="login-error" style="display:none;background:var(--danger-bg);border:1px solid rgba(239,68,68,0.35);color:var(--danger-light);padding:0.65rem 0.85rem;border-radius:var(--radius-md);font-size:0.8rem;margin-bottom:1rem;"></div>
+
+        <button type="submit" id="login-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;">
+          🔑 Đăng Nhập
+        </button>
+      </form>
+
+      <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);">
+        <span>Trạng thái Blockchain:</span>
+        <span id="login-bc-status">Đang kiểm tra...</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/shared.js"></script>
+  <script>
+    if (getAuthToken() && getCurrentUser()) {
+      window.location.href = '/';
+    }
+
+    async function checkBlockchain() {
+      const el = document.getElementById('login-bc-status');
+      try {
+        const res = await apiGet('/blockchain/status');
+        if (res.data.connected) {
+          el.innerHTML = `<span style="color:var(--success);font-weight:600;">🟢 Online (Block #${res.data.blockNumber})</span>`;
+        } else {
+          el.innerHTML = `<span style="color:var(--warning);font-weight:600;">🟡 Chế độ DB (Blockchain Offline)</span>`;
+        }
+      } catch {
+        el.innerHTML = `<span style="color:var(--danger);">🔴 Không thể kết nối</span>`;
+      }
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+
+      const errBox = document.getElementById('login-error');
+      const btn = document.getElementById('login-btn');
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Đang đăng nhập...';
+
+      try {
+        const res = await apiPost('/auth/login', { username, password });
+        if (res.success && res.data?.token) {
+          setAuthSession(res.data.token, res.data.user);
+          showToast(`Chào mừng ${res.data.user.full_name}!`, 'success');
+          window.location.href = '/';
+        } else {
+          errBox.textContent = res.error || 'Đăng nhập thất bại';
+          errBox.style.display = 'block';
+        }
+      } catch (err) {
+        errBox.textContent = 'Không thể kết nối tới máy chủ: ' + err.message;
+        errBox.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '🔑 Đăng Nhập';
+      }
+    }
+
+    checkBlockchain();
+  </script>
+</body>
+</html>
