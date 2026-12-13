@@ -15,6 +15,11 @@ Hệ thống giải quyết bài toán này theo hướng:
 3. Mã băm SHA-256 được ghi lên Smart Contract (`LogIntegrity.sol`) trên mạng Blockchain để lưu bất biến.
 4. Khi kiểm tra toàn vẹn (Verify), hệ thống tính lại SHA-256 từ dữ liệu hiện tại trong DB rồi đối chiếu với hash gốc trên Blockchain để phát hiện log có bị thay đổi hay không.
 
+### Công dụng của hệ thống
+- **Bảo toàn bằng chứng an ninh mạng:** Mã băm log được lưu trên Blockchain không thể bị sửa hoặc xóa âm thầm, giúp đảm bảo độ tin cậy khi điều tra sự cố (forensics) và kiểm toán bảo mật.
+- **Phát hiện giả mạo tức thì:** Chỉ cần 1 ký tự trong bản ghi log bị thay đổi trong cơ sở dữ liệu, quá trình đối chiếu hash sẽ cảnh báo sai lệch ngay lập tức và hiển thị rõ hai chuỗi hash để đối chứng.
+- **Giám sát và kiểm soát truy cập tập trung:** Hỗ trợ theo dõi biến động log theo mức độ nguy hiểm, phân quyền rõ ràng giữa người vận hành (`ANALYST`), kiểm toán viên (`AUDITOR`) và quản trị viên (`ADMIN`), kèm lịch sử Audit Trail cho mọi thao tác.
+
 ## 2. Công nghệ sử dụng
 
 - **Frontend:** HTML, CSS, JavaScript, Chart.js
@@ -41,6 +46,14 @@ Hệ thống giải quyết bài toán này theo hướng:
 | Auditor (`AUDITOR`) | `auditor` | `auditor123` | Chỉ xem dữ liệu, xem Audit Trail và thực hiện Verify toàn vẹn |
 
 Khi khởi tạo lần đầu trên DB trống, hệ thống tự tạo sẵn 3 tài khoản trên cùng 10 bản ghi log mẫu (9 bản ghi nguyên vẹn và 1 bản ghi mô phỏng bị chỉnh sửa) để tiện kiểm tra ngay.
+
+### Cách sử dụng nhanh trên giao diện Web
+1. **Đăng nhập hoặc đăng ký:** Mở `/login` (hoặc https://levungocduy.io.vn), đăng nhập bằng một trong các tài khoản trên hoặc chuyển sang tab **Đăng Ký** để tạo tài khoản mới (`ANALYST` / `AUDITOR`).
+2. **Xem tổng quan:** Tại **Dashboard**, theo dõi tổng số log, tỷ lệ theo mức độ (`CRITICAL`, `ERROR`, `WARNING`, `INFO`), số log đã ghi On-Chain và trạng thái kết nối Blockchain.
+3. **Thêm log và ghi Blockchain:** Vào **Danh Sách Log** → bấm **Thêm Log** (tài khoản `admin` hoặc `analyst`), điền thông tin sự kiện để hệ thống tự tính SHA-256 và ghi lên Smart Contract.
+4. **Kiểm tra toàn vẹn (Verify):** Trong **Danh Sách Log** hoặc trang **Chi tiết log**, bấm **Verify** (hoặc **Verify Tất Cả**) để đối chiếu hash hiện tại trong DB với hash gốc trên Blockchain.
+5. **Thử nghiệm phát hiện giả mạo (tài khoản `admin`):** Chọn một log nguyên vẹn → bấm **Giả mạo** để mô phỏng kẻ tấn công sửa nội dung log trong DB → bấm **Verify** để xem hệ thống cảnh báo sai lệch hash → bấm **Khôi phục** để đưa log về nguyên trạng.
+6. **Kiểm tra nhật ký hệ thống:** Vào **Audit & Tài Khoản** (`/audit`) để xem toàn bộ lịch sử thao tác (Audit Trail), lịch sử verify và quản lý tài khoản người dùng.
 
 ## 5. Cấu trúc thư mục
 
