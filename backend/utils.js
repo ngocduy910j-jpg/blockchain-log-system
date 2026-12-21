@@ -28,7 +28,7 @@ function computeLogHash(logData) {
 
   // Serialize theo thứ tự key nhất định để đảm bảo tính nhất quán
   const serialized = JSON.stringify(fieldsToHash, Object.keys(fieldsToHash).sort());
-  
+
   // Tính SHA-256
   const hash = crypto.createHash("sha256").update(serialized, "utf8").digest("hex");
   return hash;
