@@ -131,7 +131,9 @@ function verifyToken(token) {
 /**
  * Middleware tạo bởi userOps lookup để xác thực request
  */
-function createAuthMiddleware(userOps) {
+function createAuthMiddleware(userOps, options = {}) {
+  const { onForbidden } = options;
+
   async function requireAuth(req, res, next) {
     try {
       const authHeader = req.headers.authorization || "";
@@ -183,6 +185,9 @@ function createAuthMiddleware(userOps) {
         });
       }
       if (!allowedRoles.includes(req.user.role)) {
+        if (typeof onForbidden === "function") {
+          Promise.resolve(onForbidden(req, allowedRoles)).catch(() => {});
+        }
         return res.status(403).json({
           success: false,
           error: `Không có quyền thực hiện thao tác này (Yêu cầu vai trò: ${allowedRoles.join(" hoặc ")})`,

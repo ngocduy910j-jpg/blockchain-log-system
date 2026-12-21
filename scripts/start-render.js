@@ -61,11 +61,11 @@ function checkRpcOnce(port = 8545) {
   });
 }
 
-async function waitForRpc(timeoutMs = 90000) {
+async function waitForRpc(timeoutMs = 120000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     if (await checkRpcOnce(8545)) return true;
-    await new Promise((r) => setTimeout(r, 750));
+    await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error("Hardhat RPC node did not become ready in time");
 }
@@ -101,27 +101,7 @@ async function deployWithEthers(artifactPath) {
   console.log("Deployed LogIntegrity at:", contractAddress);
 }
 
-async function main() {
-  console.log("[Startup] Khởi động Hardhat Blockchain Node + Deploy + Backend...");
-
-  const artifactPath = path.join(
-    ROOT_DIR,
-    "artifacts/contracts/LogIntegrity.sol/LogIntegrity.json"
-  );
-
-  let hardhatProc = null;
-  let serverProc = null;
-
-  const shutdown = (signal) => {
-    console.log(`\nNhận tín hiệu ${signal}, đang dừng tiến trình...`);
-    if (serverProc && !serverProc.killed) serverProc.kill(signal);
-    if (hardhatProc && !hardhatProc.killed) hardhatProc.kill(signal);
-    process.exit(0);
-  };
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-
+async function startBlockchainBackground(artifactPath) {
   try {
     if (!fs.existsSync(artifactPath)) {
       console.log("Chưa có artifacts, đang compile Smart Contract...");
@@ -133,10 +113,10 @@ async function main() {
     const hardhatEnv = {
       ...process.env,
       HARDHAT_DISABLE_TELEMETRY_PROMPT: "true",
-      NODE_OPTIONS: process.env.HARDHAT_NODE_OPTIONS || "--max-old-space-size=256",
+      NODE_OPTIONS: process.env.HARDHAT_NODE_OPTIONS || "--max-old-space-size=384",
     };
 
-    hardhatProc = spawn(
+    const hardhatProc = spawn(
       NPX_CMD,
       ["hardhat", "node", "--hostname", "127.0.0.1", "--port", "8545"],
       {
@@ -148,22 +128,52 @@ async function main() {
     );
 
     hardhatProc.on("exit", (code) => {
-      console.warn(`Hardhat node đã dừng (mã ${code}); web server vẫn tiếp tục chạy chế độ DB.`);
+      console.warn(`Hardhat node đã dừng (mã ${code}); web server vẫn tiếp tục chạy.`);
     });
 
-    await waitForRpc(90000);
+    await waitForRpc(120000);
     console.log("Hardhat RPC đã sẵn sàng, tiến hành deploy Smart Contract...");
     await deployWithEthers(artifactPath);
+    return hardhatProc;
   } catch (bcErr) {
-    console.warn("Không thể khởi động Blockchain local, server vẫn chạy ở chế độ DB:", bcErr.message);
+    console.warn("Không thể khởi động Blockchain local:", bcErr.message);
+    return null;
   }
+}
 
-  console.log("Đang khởi động Web Server...");
-  serverProc = spawn(process.execPath, [path.join(ROOT_DIR, "backend/server.js")], {
-    cwd: ROOT_DIR,
-    stdio: "inherit",
-    env: process.env,
+async function main() {
+  console.log("[Startup] Khởi động Web Server và Hardhat Blockchain Node...");
+
+  const artifactPath = path.join(
+    ROOT_DIR,
+    "artifacts/contracts/LogIntegrity.sol/LogIntegrity.json"
+  );
+
+  // Mở Web Server ngay để Render nhận PORT tức thì, không bị timeout khi build/wake-up
+  const serverProc = spawn(
+    process.execPath,
+    [path.join(ROOT_DIR, "backend/server.js")],
+    {
+      cwd: ROOT_DIR,
+      stdio: "inherit",
+      env: process.env,
+    }
+  );
+
+  let hardhatProc = null;
+  startBlockchainBackground(artifactPath).then((proc) => {
+    hardhatProc = proc;
   });
+
+  const shutdown = (signal) => {
+    console.log(`\nNhận tín hiệu ${signal}, đang dừng tiến trình...`);
+    if (serverProc && !serverProc.killed) serverProc.kill(signal);
+    if (hardhatProc && !hardhatProc.killed) hardhatProc.kill(signal);
+    process.exit(0);
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   serverProc.on("exit", (code) => {
     if (hardhatProc && !hardhatProc.killed) hardhatProc.kill("SIGTERM");

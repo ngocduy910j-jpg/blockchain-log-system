@@ -92,27 +92,32 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
 }
 
 /**
- * Đồng bộ các log đang ở trạng thái Off-Chain lên Blockchain
+ * Đồng bộ các log chưa có trên mạng Blockchain hiện tại lên Smart Contract
  */
 async function syncPendingLogsToBlockchain(performedBy = "system") {
-  const pendingLogs = await logOps.getPendingBlockchain();
+  const allLogs = await logOps.getAll({ limit: 500, offset: 0 });
   const synced = [];
   const failed = [];
+  let checkedMissing = 0;
 
-  for (const log of pendingLogs) {
+  for (const log of allLogs) {
+    if (!log.hash_sha256) continue;
     try {
       const alreadyOnChain = await isLogOnBlockchain(log.id);
-      if (alreadyOnChain) {
+      if (alreadyOnChain && log.blockchain_tx_hash) {
         continue;
       }
-      const bcResult = await storeHashOnBlockchain(log.id, log.hash_sha256);
-      await logOps.updateBlockchain({
-        id: log.id,
-        blockchain_tx_hash: bcResult.txHash,
-        blockchain_block_number: bcResult.blockNumber,
-        blockchain_timestamp: bcResult.timestamp,
-      });
-      synced.push(log.id);
+      checkedMissing++;
+      if (!alreadyOnChain) {
+        const bcResult = await storeHashOnBlockchain(log.id, log.hash_sha256);
+        await logOps.updateBlockchain({
+          id: log.id,
+          blockchain_tx_hash: bcResult.txHash,
+          blockchain_block_number: bcResult.blockNumber,
+          blockchain_timestamp: bcResult.timestamp,
+        });
+        synced.push(log.id);
+      }
     } catch (err) {
       failed.push({ id: log.id, error: err.message });
     }
@@ -127,7 +132,7 @@ async function syncPendingLogsToBlockchain(performedBy = "system") {
     });
   }
 
-  return { totalPending: pendingLogs.length, syncedCount: synced.length, failed };
+  return { totalPending: checkedMissing, syncedCount: synced.length, failed };
 }
 
 module.exports = {

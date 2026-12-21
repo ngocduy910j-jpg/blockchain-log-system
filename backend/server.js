@@ -32,7 +32,84 @@ loadEnvFile();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const { requireAuth, requireRole } = createAuthMiddleware(userOps);
+app.set("trust proxy", 1);
+
+function getClientIp(req) {
+  const fwd = req.headers["x-forwarded-for"];
+  if (fwd) {
+    return String(fwd).split(",")[0].trim();
+  }
+  const ip = req.ip || req.socket?.remoteAddress || "127.0.0.1";
+  return String(ip).replace(/^::ffff:/, "");
+}
+
+/**
+ * Tự động ghi nhận sự kiện an ninh phát sinh ngay trên chính website vào DB và Blockchain
+ */
+async function recordLiveSecurityLog(req, event) {
+  try {
+    const id = generateLogId();
+    const timestamp = new Date().toISOString();
+    const sourceIp = getClientIp(req);
+    const protocol = (req.protocol || "http").toUpperCase();
+
+    const logData = {
+      id,
+      timestamp,
+      level: event.level || "INFO",
+      source_ip: sourceIp,
+      destination_ip: req.hostname || "localhost",
+      source_port: null,
+      destination_port: protocol === "HTTPS" ? 443 : Number(PORT),
+      protocol,
+      event_type: event.event_type,
+      description: event.description,
+      username: event.username || null,
+      action: event.action || null,
+      status: event.status || "ALLOWED",
+      raw_data: JSON.stringify({
+        source: "blocklog-web-live",
+        method: req.method,
+        path: req.originalUrl || req.path,
+        userAgent: req.headers["user-agent"] || "",
+        ...(event.extra || {}),
+      }),
+      hash_sha256: null,
+    };
+
+    const hash = computeLogHash(logData);
+    logData.hash_sha256 = hash;
+    await logOps.insert(logData);
+
+    try {
+      const bcResult = await storeHashOnBlockchain(id, hash);
+      await logOps.updateBlockchain({
+        id,
+        blockchain_tx_hash: bcResult.txHash,
+        blockchain_block_number: bcResult.blockNumber,
+        blockchain_timestamp: bcResult.timestamp,
+      });
+    } catch {
+      // Nếu Blockchain tạm offline, log vẫn lưu trong DB để đồng bộ sau
+    }
+  } catch (err) {
+    console.warn("Không thể ghi live security log:", err.message);
+  }
+}
+
+const { requireAuth, requireRole } = createAuthMiddleware(userOps, {
+  onForbidden: async (req, allowedRoles) => {
+    await recordLiveSecurityLog(req, {
+      level: "ERROR",
+      event_type: "UNAUTHORIZED_ACCESS",
+      description: `Truy cập trái phép tới ${req.method} ${req.originalUrl} bởi ${req.user.username} (${req.user.role})`,
+      username: req.user.username,
+      action: "RBAC_CHECK",
+      status: "BLOCKED",
+      extra: { requiredRoles: allowedRoles, userRole: req.user.role },
+    });
+  },
+});
 
 // Middleware
 app.use(cors());
@@ -108,6 +185,14 @@ app.post("/api/auth/register", async (req, res) => {
 
     const requestedRole = role ? String(role).toUpperCase() : "ANALYST";
     if (requestedRole === "ADMIN") {
+      await recordLiveSecurityLog(req, {
+        level: "ERROR",
+        event_type: "UNAUTHORIZED_ACCESS",
+        description: `Phát hiện yêu cầu tự đăng ký quyền ADMIN từ tài khoản ${cleanUsername}`,
+        username: cleanUsername,
+        action: "REGISTER_PRIVILEGE_ESCALATION",
+        status: "BLOCKED",
+      });
       return res.status(403).json({
         success: false,
         error: "Không thể tự đăng ký vai trò ADMIN",
@@ -185,8 +270,17 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
-    const user = await userOps.getByUsername(String(username).trim().toLowerCase());
+    const cleanUsername = String(username).trim().toLowerCase();
+    const user = await userOps.getByUsername(cleanUsername);
     if (!user || !verifyPassword(password, user.password_hash)) {
+      await recordLiveSecurityLog(req, {
+        level: "WARNING",
+        event_type: "FAILED_LOGIN",
+        description: `Đăng nhập thất bại vào hệ thống với tài khoản: ${cleanUsername}`,
+        username: cleanUsername,
+        action: "LOGIN_ATTEMPT",
+        status: "FAILED",
+      });
       return res.status(401).json({
         success: false,
         error: "Tên đăng nhập hoặc mật khẩu không chính xác",
@@ -194,6 +288,14 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     if (!user.is_active) {
+      await recordLiveSecurityLog(req, {
+        level: "WARNING",
+        event_type: "FAILED_LOGIN",
+        description: `Cố gắng đăng nhập vào tài khoản đang bị khóa: ${user.username}`,
+        username: user.username,
+        action: "LOGIN_ATTEMPT",
+        status: "BLOCKED",
+      });
       return res.status(403).json({
         success: false,
         error: "Tài khoản này đã bị vô hiệu hóa",
@@ -205,6 +307,15 @@ app.post("/api/auth/login", async (req, res) => {
       sub: user.id,
       username: user.username,
       role: user.role,
+    });
+
+    await recordLiveSecurityLog(req, {
+      level: "INFO",
+      event_type: "USER_LOGIN",
+      description: `Đăng nhập thành công vào hệ thống (${user.role})`,
+      username: user.username,
+      action: "LOGIN",
+      status: "SUCCESS",
     });
 
     await auditOps.insert({
@@ -874,6 +985,29 @@ async function startServer() {
     console.log(`Server đang chạy tại: http://localhost:${PORT}`);
     console.log(`Login: http://localhost:${PORT}/login`);
     console.log(`Dashboard: http://localhost:${PORT}/`);
+
+    const syncExisting = () => {
+      syncPendingLogsToBlockchain("auto-sync").catch((err) => {
+        console.warn("Lỗi tự động đồng bộ Blockchain:", err.message);
+      });
+    };
+
+    if (blockchainConnected) {
+      syncExisting();
+    } else {
+      let attempts = 0;
+      const retryTimer = setInterval(async () => {
+        attempts++;
+        const ok = await initBlockchain();
+        if (ok) {
+          clearInterval(retryTimer);
+          console.log("Đã kết nối lại Blockchain, tiến hành đồng bộ log lên Smart Contract...");
+          syncExisting();
+        } else if (attempts >= 30) {
+          clearInterval(retryTimer);
+        }
+      }, 5000);
+    }
   });
 }
 

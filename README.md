@@ -32,7 +32,7 @@ Hệ thống giải quyết bài toán này theo hướng:
 
 - **Đăng nhập, đăng ký và phân quyền (RBAC):** Chia 3 nhóm quyền (`ADMIN`, `ANALYST`, `AUDITOR`). Người dùng có thể tự đăng ký tài khoản mới (`ANALYST` hoặc `AUDITOR`) tại trang `/login`.
 - **Dashboard thống kê:** Tổng hợp số lượng log theo mức độ (`CRITICAL`, `ERROR`, `WARNING`, `INFO`), số log đã ghi On-Chain, số log bị giả mạo và biểu đồ 7 ngày gần nhất.
-- **Quản lý và tìm kiếm log:** Xem danh sách phân trang, tìm theo IP/mô tả/loại sự kiện/username, lọc theo cấp độ hoặc trạng thái toàn vẹn, thêm log mới và đồng bộ On-Chain.
+- **Quản lý và tìm kiếm log:** Xem danh sách phân trang, tìm theo IP/mô tả/loại sự kiện/username, lọc theo cấp độ hoặc trạng thái toàn vẹn, thêm log mới, tự động ghi nhận các sự kiện an ninh thực tế từ chính website (đăng nhập thành công/thất bại, truy cập trái phép 403) và đồng bộ On-Chain.
 - **Kiểm tra toàn vẹn (Verify):** Verify từng log hoặc verify hàng loạt, hiển thị đối chiếu trực tiếp hash hiện tại trong DB và hash gốc trên Blockchain, lưu lịch sử kiểm tra.
 - **Mô phỏng tấn công và khôi phục (Demo):** Tài khoản Admin có thể mô phỏng sửa/xóa log trong DB để kiểm chứng khả năng phát hiện giả mạo, sau đó khôi phục lại nội dung gốc.
 - **Audit Trail và quản lý tài khoản:** Ghi lại lịch sử thao tác hệ thống (`USER_LOGIN`, `USER_REGISTERED`, `LOG_CREATED`, `LOG_VERIFIED`, `LOG_TAMPERED`, `LOG_RESTORED`,...) và cho phép Admin tạo/khóa tài khoản.

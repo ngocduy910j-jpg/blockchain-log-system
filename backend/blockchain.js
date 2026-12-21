@@ -50,7 +50,17 @@ async function initBlockchain() {
     signer = new ethers.Wallet(privateKey, provider);
     console.log(`Signer address: ${signer.address}`);
 
-    // Khởi tạo contract instance
+    // Khởi tạo contract instance (chỉ kết nối khi contract đã được deploy trên node)
+    const code = await provider.getCode(deploymentConfig.contractAddress);
+    if (!code || code === "0x") {
+      console.warn(
+        `Contract chưa được deploy tại ${deploymentConfig.contractAddress} trên RPC hiện tại`
+      );
+      provider = null;
+      contract = null;
+      return false;
+    }
+
     contract = new ethers.Contract(
       deploymentConfig.contractAddress,
       deploymentConfig.abi,
@@ -60,6 +70,8 @@ async function initBlockchain() {
     console.log(`Contract address: ${deploymentConfig.contractAddress}`);
     return true;
   } catch (error) {
+    provider = null;
+    contract = null;
     console.error("Lỗi kết nối blockchain:", error.message);
     return false;
   }
