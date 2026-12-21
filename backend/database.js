@@ -31,10 +31,10 @@ function sanitizeArgs(args) {
   return clean;
 }
 
-function getBackendClient() {
+async function getBackendClient() {
   if (USE_TURSO) {
     if (!tursoClient) {
-      const { createClient } = require("@libsql/client");
+      const { createClient } = await import("@libsql/client");
       tursoClient = createClient({
         url: TURSO_DATABASE_URL,
         authToken: TURSO_AUTH_TOKEN || undefined,
@@ -57,7 +57,7 @@ function getBackendClient() {
 }
 
 async function dbGet(sql, args) {
-  const { mode, client } = getBackendClient();
+  const { mode, client } = await getBackendClient();
   const cleanArgs = sanitizeArgs(args);
 
   if (mode === "turso") {
@@ -74,7 +74,7 @@ async function dbGet(sql, args) {
 }
 
 async function dbAll(sql, args) {
-  const { mode, client } = getBackendClient();
+  const { mode, client } = await getBackendClient();
   const cleanArgs = sanitizeArgs(args);
 
   if (mode === "turso") {
@@ -91,7 +91,7 @@ async function dbAll(sql, args) {
 }
 
 async function dbRun(sql, args) {
-  const { mode, client } = getBackendClient();
+  const { mode, client } = await getBackendClient();
   const cleanArgs = sanitizeArgs(args);
 
   if (mode === "turso") {
@@ -118,7 +118,7 @@ async function dbRun(sql, args) {
 }
 
 async function dbExecScript(sqlText) {
-  const { mode, client } = getBackendClient();
+  const { mode, client } = await getBackendClient();
   if (mode === "turso") {
     await client.executeMultiple(sqlText);
   } else {
@@ -199,7 +199,7 @@ async function initDatabase() {
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    const { mode, client } = getBackendClient();
+    const { mode, client } = await getBackendClient();
     if (mode === "turso") {
       await client.batch(
         SCHEMA_STATEMENTS.map((sql) => ({ sql })),
@@ -412,7 +412,7 @@ async function queryLogs({
  * Xóa log an toàn (xóa lịch sử verify liên quan trước)
  */
 async function deleteLogSafe(logId) {
-  const { mode, client } = getBackendClient();
+  const { mode, client } = await getBackendClient();
   if (mode === "turso") {
     await client.batch(
       [

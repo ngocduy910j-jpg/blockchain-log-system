@@ -2,16 +2,20 @@ const { spawn } = require("child_process");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { ethers } = require("ethers");
 
 const ROOT_DIR = path.join(__dirname, "..");
 const NPX_CMD = process.platform === "win32" ? "npx.cmd" : "npx";
+const HARDHAT_PRIVATE_KEY =
+  process.env.PRIVATE_KEY ||
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-function runCommand(cmd, args) {
+function runCommand(cmd, args, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd: ROOT_DIR,
       stdio: "inherit",
-      env: process.env,
+      env: { ...process.env, ...extraEnv },
       shell: process.platform === "win32",
     });
     child.on("error", reject);
@@ -57,13 +61,44 @@ function checkRpcOnce(port = 8545) {
   });
 }
 
-async function waitForRpc(timeoutMs = 30000) {
+async function waitForRpc(timeoutMs = 90000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     if (await checkRpcOnce(8545)) return true;
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 750));
   }
   throw new Error("Hardhat RPC node did not become ready in time");
+}
+
+async function deployWithEthers(artifactPath) {
+  const artifact = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
+  const provider = new ethers.JsonRpcProvider("http://127.0.0.1:8545");
+  const wallet = new ethers.Wallet(HARDHAT_PRIVATE_KEY, provider);
+
+  const factory = new ethers.ContractFactory(artifact.abi, artifact.bytecode, wallet);
+  const contract = await factory.deploy();
+  await contract.waitForDeployment();
+  const contractAddress = await contract.getAddress();
+
+  const configDir = path.join(ROOT_DIR, "backend/config");
+  if (!fs.existsSync(configDir)) {
+    fs.mkdirSync(configDir, { recursive: true });
+  }
+
+  const deploymentInfo = {
+    contractAddress,
+    network: "localhost",
+    deployer: wallet.address,
+    deployedAt: new Date().toISOString(),
+    abi: artifact.abi,
+  };
+
+  fs.writeFileSync(
+    path.join(configDir, "deployment.json"),
+    JSON.stringify(deploymentInfo, null, 2)
+  );
+
+  console.log("Deployed LogIntegrity at:", contractAddress);
 }
 
 async function main() {
@@ -73,23 +108,8 @@ async function main() {
     ROOT_DIR,
     "artifacts/contracts/LogIntegrity.sol/LogIntegrity.json"
   );
-  if (!fs.existsSync(artifactPath)) {
-    console.log("Chưa có artifacts, đang compile Smart Contract...");
-    await runCommand(NPX_CMD, ["hardhat", "compile"]);
-  }
 
-  // 1. Khởi chạy Hardhat local node ở nền (port 8545 nội bộ)
-  const hardhatProc = spawn(
-    NPX_CMD,
-    ["hardhat", "node", "--hostname", "127.0.0.1", "--port", "8545"],
-    {
-      cwd: ROOT_DIR,
-      stdio: "inherit",
-      env: process.env,
-      shell: process.platform === "win32",
-    }
-  );
-
+  let hardhatProc = null;
   let serverProc = null;
 
   const shutdown = (signal) => {
@@ -102,18 +122,42 @@ async function main() {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-  hardhatProc.on("exit", (code) => {
-    console.warn(`Hardhat node đã thoát với mã ${code}`);
-    if (serverProc && !serverProc.killed) serverProc.kill("SIGTERM");
-    process.exit(code || 1);
-  });
+  try {
+    if (!fs.existsSync(artifactPath)) {
+      console.log("Chưa có artifacts, đang compile Smart Contract...");
+      await runCommand(NPX_CMD, ["hardhat", "compile"], {
+        HARDHAT_DISABLE_TELEMETRY_PROMPT: "true",
+      });
+    }
 
-  // 2. Đợi RPC node sẵn sàng rồi deploy contract
-  await waitForRpc(30000);
-  console.log("Hardhat RPC đã sẵn sàng, tiến hành deploy Smart Contract...");
-  await runCommand(NPX_CMD, ["hardhat", "run", "scripts/deploy.js", "--network", "localhost"]);
+    const hardhatEnv = {
+      ...process.env,
+      HARDHAT_DISABLE_TELEMETRY_PROMPT: "true",
+      NODE_OPTIONS: process.env.HARDHAT_NODE_OPTIONS || "--max-old-space-size=256",
+    };
 
-  // 3. Khởi động Express server trên process.env.PORT
+    hardhatProc = spawn(
+      NPX_CMD,
+      ["hardhat", "node", "--hostname", "127.0.0.1", "--port", "8545"],
+      {
+        cwd: ROOT_DIR,
+        stdio: "inherit",
+        env: hardhatEnv,
+        shell: process.platform === "win32",
+      }
+    );
+
+    hardhatProc.on("exit", (code) => {
+      console.warn(`Hardhat node đã dừng (mã ${code}); web server vẫn tiếp tục chạy chế độ DB.`);
+    });
+
+    await waitForRpc(90000);
+    console.log("Hardhat RPC đã sẵn sàng, tiến hành deploy Smart Contract...");
+    await deployWithEthers(artifactPath);
+  } catch (bcErr) {
+    console.warn("Không thể khởi động Blockchain local, server vẫn chạy ở chế độ DB:", bcErr.message);
+  }
+
   console.log("Đang khởi động Web Server...");
   serverProc = spawn(process.execPath, [path.join(ROOT_DIR, "backend/server.js")], {
     cwd: ROOT_DIR,
