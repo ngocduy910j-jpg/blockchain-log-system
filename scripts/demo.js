@@ -1,6 +1,8 @@
 const { randomBytes } = require('crypto');
 const online = process.argv.includes('--render-napthe');
-if (online && (process.env.DEMO_ADMIN_PASSWORD || '').trim().length < 12) {
+const temporary = online && process.argv.includes('--temporary');
+const demoLocked = online && (process.env.DEMO_ADMIN_PASSWORD || '').trim().length < 12;
+if (demoLocked && !temporary) {
   throw new Error('Cần đặt DEMO_ADMIN_PASSWORD ít nhất 12 ký tự trên Render.');
 }
 const localDeposits = online || process.argv.includes('--napthe-local');
@@ -27,7 +29,7 @@ async function demo() {
     : deposits
       ? await require('./deposit-config')()
       : null;
-  if (!online) await hre.run('compile');
+  if (!online || !(await hre.artifacts.artifactExists('LogIntegrity'))) await hre.run('compile');
   const contract = await hre.ethers.deployContract('LogIntegrity');
   await contract.waitForDeployment();
   console.log('Khi dừng, dữ liệu thử và mạng Hardhat trong RAM sẽ mất.');
@@ -36,6 +38,8 @@ async function demo() {
     contractAddress: await contract.getAddress(),
     abi: contract.interface,
     onlineDemo: online,
+    temporary,
+    demoLocked,
   });
   if (deposits) {
     require('../backend/deposits').startDeposits(app, config);

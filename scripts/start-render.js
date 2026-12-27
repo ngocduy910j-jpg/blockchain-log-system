@@ -149,7 +149,34 @@ async function main() {
     "artifacts/contracts/LogIntegrity.sol/LogIntegrity.json"
   );
 
-  // Mở Web Server ngay để Render nhận PORT tức thì, không bị timeout khi build/wake-up
+  // Only the Render demo may switch stores, and only during initial setup.
+  // Never use an in-memory account database with an external contract.
+  if (process.env.RENDER === "true" && process.env.TURSO_DATABASE_URL?.trim() &&
+      !process.env.CONTRACT_ADDRESS && process.env.ALLOW_DEMO_FALLBACK !== "false") {
+    const { initDatabase } = require("../backend/database");
+    try {
+      await initDatabase();
+    } catch (err) {
+      console.warn("[Startup] Turso unavailable (%s). Starting isolated temporary demo.",
+        String(err.code || err.name).replace(/[^A-Za-z0-9_]/g, "").slice(0, 48));
+      const demo = spawn(process.execPath, ["scripts/demo.js", "--render-napthe", "--temporary"], {
+        cwd: ROOT_DIR, stdio: "inherit",
+        env: { ...process.env, TURSO_DATABASE_URL: "", TURSO_AUTH_TOKEN: "", PRIVATE_KEY: "" },
+      });
+      for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => demo.kill(signal));
+      demo.once("exit", (code) => process.exit(code ?? 1));
+      return;
+    }
+    // Reuse the initialized client and schema in this process.
+    await require("../backend/server").startServer();
+    const node = await startBlockchainBackground(artifactPath);
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
+      node?.kill(signal);
+      process.exit(0);
+    });
+    return;
+  }
+
   const serverProc = spawn(
     process.execPath,
     [path.join(ROOT_DIR, "backend/server.js")],

@@ -123,6 +123,8 @@ app.get("/api/health", (req, res) => {
     success: true,
     status: "ok",
     storageType: storage.type,
+    temporaryDemo: Boolean(app.locals.temporaryDemo),
+    demoLocked: Boolean(app.locals.demoLocked),
     persistentOnCloud: storage.persistentOnCloud,
     timestamp: new Date().toISOString(),
   });
@@ -252,6 +254,7 @@ app.post("/api/auth/register", async (req, res) => {
  * Đăng nhập và trả về JWT token
  */
 app.post("/api/auth/login", async (req, res) => {
+  if (app.locals.demoLocked) return res.status(503).json({ success: false, error: "Quản trị viên cần đặt DEMO_ADMIN_PASSWORD trên Render." });
   try {
     const { username, password } = req.body || {};
     if (!username || !password) {
@@ -906,7 +909,9 @@ async function startServer(rpc, config) {
 
   await initDatabase();
   app.locals.onlineDemo = config?.onlineDemo === true;
-  await ensureDefaultUsers(app.locals.onlineDemo ? process.env.DEMO_ADMIN_PASSWORD : undefined);
+  app.locals.temporaryDemo = config?.temporary === true;
+  app.locals.demoLocked = config?.demoLocked === true;
+  if (!app.locals.demoLocked) await ensureDefaultUsers(app.locals.onlineDemo ? process.env.DEMO_ADMIN_PASSWORD : undefined);
 
   const blockchainConnected = await initBlockchain(rpc, config);
   if (!blockchainConnected) {

@@ -46,6 +46,7 @@
           <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1.25rem">
             Truy cập nhật ký và kiểm tra tính toàn vẹn dữ liệu.
           </p>
+          <p id="demo-state" role="status" hidden style="margin-bottom:1rem;line-height:1.5"></p>
 
           <div class="form-group">
             <label class="form-label" for="username">Tên đăng nhập</label>
@@ -189,6 +190,16 @@
     <script src="/js/ui.js"></script>
     <script>
       const source = new URLSearchParams(location.search).get('source');
+      fetch('/api/health', {cache:'no-store'}).then(r => r.json()).then(state => {
+        if (!state.temporaryDemo) return;
+        const note = document.getElementById('demo-state');
+        note.hidden = false;
+        note.textContent = state.demoLocked
+          ? 'Demo tạm đang khóa. Trong Render → Environment, đặt DEMO_ADMIN_PASSWORD ít nhất 12 ký tự rồi triển khai lại.'
+          : 'Demo SQLite tạm thời. Dữ liệu thử mất khi máy chủ khởi động lại. Dữ liệu Turso được giữ riêng.';
+        document.getElementById('tab-register').style.display = 'none';
+        document.getElementById('login-btn').disabled = state.demoLocked;
+      }).catch(() => {});
       if (source === 'deposits') document.getElementById('tab-register').style.display = 'none';
       const loginTarget =
         source === 'windows' ? '/windows.html' : source === 'deposits' ? '/deposits.html' : '/';
