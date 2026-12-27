@@ -104,9 +104,9 @@ function createMonitor({ read, save, getById, check }) {
       source_port: null,
       destination_port: null,
       protocol: 'HTTPS',
-      username: null,
+      username: snapshot.change?.actor || null,
       status: null,
-      action: 'DEPOSIT_RECONCILE',
+      action: snapshot.change?.action || 'DEPOSIT_RECONCILE',
       raw_data: JSON.stringify({ source: 'napthe', firstId, snapshot, issues }),
     };
     log.hash_sha256 = computeLogHash(log);
@@ -134,11 +134,13 @@ function createMonitor({ read, save, getById, check }) {
         throw new Error('Không tìm thấy đơn thuộc tài khoản thử nghiệm.');
       }
       const { ticket, ...current } = response;
+      item.proofs ||= new Map();
       if (!item.firstId) {
         item.ticket = ticket;
         item.firstId = await record(code, current, [], null);
         item.first = current;
         item.lastId = item.firstId;
+        if (current.change) item.proofs.set(current.change.id, item.firstId);
         item.previous = JSON.stringify([current, []]);
       }
       item.anchored = await anchor(item.firstId);
@@ -146,6 +148,7 @@ function createMonitor({ read, save, getById, check }) {
       const signature = JSON.stringify([current, issues]);
       if (signature !== item.previous) {
         item.lastId = await record(code, current, issues, item.firstId);
+        if (current.change) item.proofs.set(current.change.id, item.lastId);
         item.previous = signature;
       }
       if (!item.settled && current.status === 'completed' && !issues.length) item.settled = current;
@@ -186,19 +189,20 @@ function createMonitor({ read, save, getById, check }) {
         error,
       }));
   }
-  return { poll, list };
+  return { poll, list, proofFor: (code, id) => watched.get(code)?.proofs.get(id) };
 }
 
 function startDeposits(app, config) {
   const { logOps, userOps } = require('./database');
   const { requireAuth, requireRole } = require('./auth').createAuthMiddleware(userOps);
   const monitor = createMonitor({
-    read: signedReader(config.url, config.key, config.send),
+    read: config.shop?.read || signedReader(config.url, config.key, config.send),
     getById: logOps.getById,
     save: require('./workflows').save,
     check: require('./blockchain').verifyOnBlockchain,
   });
   const handlers = [requireAuth, requireRole('ADMIN')];
+  if (config.shop) config.shop.mount(app, monitor, handlers);
   const fixture = config.fixture;
   if (fixture) {
     let busy = false;
@@ -226,9 +230,13 @@ function startDeposits(app, config) {
   app.get('/api/deposits', ...handlers, (_, res) =>
     res
       .set('Cache-Control', 'no-store')
-      .json({ success: true, data: monitor.list(), local: fixture?.current() }),
+      .json({ success: true, data: monitor.list().map(entry => config.shop
+        ? { ...entry, history: config.shop.history(entry.code, entry.current.change.id)
+          .map(row => ({ ...row, proof:monitor.proofFor(entry.code,row.id) })) }
+        : entry), local: fixture?.current(), shop: Boolean(config.shop) }),
   );
   app.post('/api/deposits', ...handlers, async (req, res) => {
+    if (config.shop) return res.status(403).json({ success: false, error: 'Đơn được theo dõi tự động.' });
     try {
       await monitor.poll(req.body?.order);
       res.json({ success: true });
@@ -256,6 +264,7 @@ function startDeposits(app, config) {
     for (const { code } of monitor.list()) await monitor.poll(code).catch(() => {});
     setTimeout(tick, 10000).unref();
   }
+  if (config.shop) return;
   if (fixture) monitor.poll('D001').catch(console.error).finally(tick);
   else tick();
 }

@@ -22,7 +22,7 @@ Object.assign(process.env, {
 const hre = require('hardhat');
 
 async function demo() {
-  const config = localDeposits
+  const config = online ? { shop: require('../backend/shop').createShop() } : localDeposits
     ? await (await import('../integration/napthe/local/source.mjs')).createSource()
     : deposits
       ? await require('./deposit-config')()

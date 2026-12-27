@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ví Nạp Thẻ · Giao dịch</title>
+  <link rel="stylesheet" href="/css/fonts.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6fa;
+      color: #142947;
+      font:
+        15px/1.6 'Be Vietnam Pro',
+        sans-serif;
+    }
+    main,
+    nav {
+      max-width: 1040px;
+      margin: auto;
+      padding: 20px;
+    }
+    nav,
+    .row,
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    nav strong {
+      font-size: 20px;
+      color: #1455bd;
+    }
+    nav {
+      padding-block: 16px;
+    }
+    body > div {
+      background: white;
+      border-bottom: 1px solid #dde5ef;
+    }
+    header {
+      background: linear-gradient(120deg, #102953, #1656ab);
+      border-radius: 20px;
+      padding: 26px 32px;
+      color: white;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 24px 0 12px;
+    }
+    header small {
+      color: #d3e5ff;
+    }
+    header b {
+      display: block;
+      font-size: 24px;
+    }
+    section,
+    article {
+      padding: 22px;
+      background: white;
+      border: 1px solid #dde5ef;
+      border-radius: 16px;
+      margin: 12px 0;
+      box-shadow: 0 3px 8px #19325805;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border-radius: 9px;
+      padding: 10px 14px;
+      border: 1px solid #ced9e8;
+      max-width: 100%;
+      background: white;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      color: #1551ad;
+    }
+    button.primary {
+      background: #135ac8;
+      color: white;
+      border-color: #135ac8;
+    }
+    button:hover {
+      filter: brightness(0.93);
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    small,
+    label,
+    dt {
+      font-size: 13px;
+      color: #566982;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      flex: 1;
+      min-width: 150px;
+    }
+    form.row {
+      align-items: end;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 12px;
+    }
+    dd {
+      margin: 3px 0;
+      font-weight: 600;
+    }
+    em {
+      font-size: 13px;
+      font-style: normal;
+      border-radius: 20px;
+      padding: 5px 12px;
+      background: #fff2d4;
+      color: #925600;
+    }
+    em.done {
+      background: #dcf7ee;
+      color: #026e51;
+    }
+    #msg {
+      color: #a23a12;
+      margin-top: 12px;
+    }
+    article p {
+      color: #8f4000;
+    }
+    [hidden] {
+      display: none;
+    }
+  </style>
+  <div>
+    <nav>
+      <strong>Ví Nạp Thẻ</strong><small>Môi trường thử nghiệm · Không chuyển tiền thật</small
+      ><span id="actor"></span>
+    </nav>
+  </div>
+  <main>
+    <header>
+      <div>
+        <small id="role">CỔNG GIAO DỊCH</small>
+        <h1 id="title">Đang kết nối…</h1>
+      </div>
+      <div id="balances" class="row"></div>
+    </header>
+    <p role="status" id="msg"></p>
+    <section id="deposit" hidden>
+      <form class="row" id="create">
+        <label
+          >Số tiền nạp (đ)<input
+            name="amount"
+            type="number"
+            min="1000"
+            max="100000000"
+            required
+            value="500000"
+        /></label>
+        <label
+          >Phương thức<select>
+            <option>Chuyển khoản thử nghiệm</option>
+          </select></label
+        >
+        <button class="primary">Tạo đơn nạp</button>
+      </form>
+    </section>
+    <div class="row">
+      <h2 id="heading">Lịch sử nạp tiền</h2>
+      <button id="reload">Làm mới</button>
+    </div>
+    <div id="orders"></div>
+  </main>
+  <script src="/js/shop.js"></script>
+</html>

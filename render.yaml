@@ -4,7 +4,7 @@ services:
     runtime: node
     branch: render-napthe
     plan: free
-    buildCommand: npm ci --include=dev && npm ci --prefix integration/napthe/local --ignore-scripts && npm run compile
+    buildCommand: npm ci --include=dev && npm run compile
     startCommand: node scripts/demo.js --render-napthe
     healthCheckPath: /api/health
     envVars:

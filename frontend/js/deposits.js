@@ -3,6 +3,27 @@ const scenarioButtons = [...document.querySelectorAll('#scenarios button')];
 const notice = document.getElementById('notice');
 const track = document.getElementById('track');
 const orders = document.getElementById('orders');
+const shopPanel = document.getElementById('shop');
+for (const button of shopPanel.querySelectorAll('button')) {
+  button.onclick = async () => {
+    const tab = window.open('about:blank', '_blank');
+    if (!tab) return showToast('Hãy cho phép mở tab mới.', 'error');
+    tab.opener = null;
+    try {
+      const result = await apiPost('/shop/launch', {actor:button.dataset.actor});
+      if (!result.ticket) throw Error('Không mở được phiên giao dịch.');
+      tab.location.replace('/napthe.html#' + result.ticket);
+    } catch (err) { tab.close(); showToast(err.message,'error'); }
+  };
+}
+const actions = { create:'Tạo đơn', pay:'Chuyển tiền qua cổng thử', edit:'Sửa đơn', approve:'Duyệt cộng ví' };
+function historyView(rows) {
+  const state = r => escapeHtml(r.recipient) + ' · ' + money(String(r.amount)) + ' · ' + escapeHtml(r.status);
+  return '<h3 class="mt-2">Lịch sử thao tác</h3>' + rows.map(r =>
+    `<p class="mt-2"><strong>${escapeHtml(r.actor)} · ${actions[r.action]}</strong> · ${formatTimestamp(r.at)}
+    ${r.proof ? '<a href="/detail/'+encodeURIComponent(r.proof)+'">Xem bằng chứng</a>' : ''}
+    <br>${r.previous ? state(r.previous)+' → ' : ''}${state(r.current)}</p>`).join('');
+}
 const fields = {
   order: 'Mã đơn',
   owner: 'Ví dự kiến (ẩn danh)',
@@ -31,9 +52,10 @@ function showOrder(entry) {
   const { code, first, current, issues, firstId, lastId, error, anchored, checked } = entry;
   const status =
     error ||
-    (issues.length ? 'Cần kiểm tra' : !anchored ? 'Chờ xác minh mốc Blockchain' : 'Chưa ghi nhận sai lệch');
+    (issues.length ? 'Cần kiểm tra' : !anchored ? 'Chờ xác minh mốc Blockchain' :
+      current.status === 'received' ? 'Cổng đã nhận tiền · Chưa cộng ví' : 'Chưa ghi nhận sai lệch');
   const ok = !error && anchored && !issues.length;
-  const paymentNote = !lab.hidden
+  const paymentNote = !shopPanel.hidden ? 'Giao dịch thử · Ví gốc KH001 của khach01. Đối chiếu theo dữ liệu trong phiên.' : !lab.hidden
     ? 'Nguồn thử PHP và SQLite · Chỉ lưu trong phiên này.'
     : current.missing
       ? ''
@@ -58,8 +80,9 @@ function showOrder(entry) {
    <a class="btn btn-sm" href="/detail/${encodeURIComponent(firstId)}">Xem bằng chứng gốc</a>
    ${firstId !== lastId ? `<a class="btn btn-sm" href="/detail/${encodeURIComponent(lastId)}">Xem log thay đổi</a>` : ''}
   </div>
+  ${entry.history ? historyView(entry.history) : ''}
   ${
-    ok && lab.hidden
+    ok && lab.hidden && shopPanel.hidden
       ? `<details class="mt-2"><summary>Mô phỏng trên bản sao cục bộ</summary>
     <form class="flex gap-2 mt-2 items-center" data-order="${name}">
     <label>Số tiền thử (đ) <input class="form-input" inputmode="numeric" name="amount" required pattern="[0-9]{1,19}" value="${escapeHtml(first.net)}"></label>
@@ -75,7 +98,13 @@ let latest = 0;
 async function refresh() {
   const token = ++latest;
   try {
-    const { data, local } = await apiGet('/deposits');
+    const { data, local, shop } = await apiGet('/deposits');
+    if (shop) {
+      track.hidden = true;
+      shopPanel.hidden = false;
+      document.querySelector('.page-header .page-subtitle').textContent = 'Theo dõi tự động · Đối chiếu với mốc tạo đơn trên Blockchain';
+      data.reverse();
+    }
     if (token !== latest) return;
     if (local) {
       lab.hidden = false;
@@ -138,7 +167,8 @@ if (requireLogin()) {
     refresh();
     setInterval(() => {
       if (!document.hidden) refresh();
-    }, 10000);
+    }, 4000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
 }
 track.onsubmit = async (e) => {
