@@ -161,7 +161,7 @@ async function main() {
   );
 
   let hardhatProc = null;
-  startBlockchainBackground(artifactPath).then((proc) => {
+  if (!process.env.CONTRACT_ADDRESS) startBlockchainBackground(artifactPath).then((proc) => {
     hardhatProc = proc;
   });
 

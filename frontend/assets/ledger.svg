@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 230" fill="none">
+ <defs>
+ <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#38516f"/></pattern>
+ <g id="record" stroke="#7aa6eb" stroke-width="2"><rect width="114" height="58" rx="9" fill="#1d3659" stroke="#335783"/><path d="M19 20h62M19 29h76M19 38h42"/></g>
+ </defs>
+ <rect width="520" height="230" fill="url(#grid)"/>
+ <g stroke="#5284d7" stroke-width="2"><path d="M138 58h30q12 0 12 12v85q0 12-12 12h-30m42-54h176q12 0 12-12V73q0-12 12-12h54m-66 26v66q0 12 12 12h54"/></g>
+ <use href="#record" x="24" y="29"/><use href="#record" x="24" y="138"/>
+ <rect x="220" y="68" width="92" height="92" rx="20" fill="#1d4376" stroke="#478aff"/>
+ 
+ <path fill="#2563eb" d="m266 84 25 10v17q0 21-25 32-25-11-25-32V94z"/>
+ <path stroke="#fff" stroke-width="4" d="m254 111 8 8 16-17"/>
+ <g stroke="#50cbb3" stroke-width="2" fill="#14243c"><rect x="411" y="36" width="71" height="51" rx="9"/><rect x="411" y="140" width="71" height="51" rx="9"/><path d="m435 60 8 8 16-16m-24 112 8 8 16-16"/></g>
+ <g fill="#87b9ff"><circle cx="180" cy="113" r="5"/><circle cx="368" cy="113" r="5"/></g>
+</svg>

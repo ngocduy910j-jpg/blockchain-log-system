@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/assets/logo.svg" />
+    <title>Cảnh báo – BlockLog Guard</title>
+    <link rel="stylesheet" href="/css/responsive.css" />
+  </head>
+  <body data-view="alerts">
+    <div id="toast-container"></div>
+    <div id="sidebar-mount"></div>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1>Cảnh báo</h1>
+          <p class="page-subtitle">Các bản ghi cần xem xét theo kết quả kiểm tra gần nhất.</p>
+        </div>
+        <button class="btn" onclick="location.reload()">Làm mới</button>
+      </header>
+      <div class="page-body">
+        <nav class="tabs">
+          <a href="#tampered">Bị sửa đổi</a><a href="#unavailable">Không thể xác minh</a
+          ><a href="#missing">Thiếu trong database</a>
+        </nav>
+        <section class="card featured">
+          <h2 id="reason" class="mb-2"></h2>
+          <div id="results" aria-live="polite"></div>
+        </section>
+        <div class="row mt-3" id="pager" hidden>
+          <button class="btn" id="prev">Trước</button><span id="position"></span
+          ><button class="btn" id="next">Sau</button>
+        </div>
+      </div>
+    </main>
+    <script src="/js/shared.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/views.js"></script>
+  </body>
+</html>

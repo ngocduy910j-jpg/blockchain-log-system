@@ -1,4 +1,4 @@
-const { logOps, verifyOps, auditOps } = require("./database");
+const { logOps, auditOps } = require("./database");
 const { storeHashOnBlockchain, isLogOnBlockchain } = require("./blockchain");
 const { computeLogHash, generateSampleLogs } = require("./utils");
 
@@ -34,17 +34,8 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
     }
   }
 
-  // Nếu khởi tạo demo ban đầu, mô phỏng sẵn 1 log bị giả mạo & 1 lần verify để giảng viên kiểm tra ngay
-  if (markOneTampered && insertedLogs.length >= 3) {
-    const cleanLog = insertedLogs[0];
-    await verifyOps.insert({
-      log_id: cleanLog.id,
-      is_intact: 1,
-      db_hash: cleanLog.hash_sha256,
-      blockchain_hash: cleanLog.hash_sha256,
-      verified_by: performedBy,
-    });
-
+  // Nếu khởi tạo demo ban đầu, mô phỏng sẵn 1 log bị giả mạo để giảng viên kiểm tra ngay
+  if (markOneTampered && insertedLogs.length >= 3 && results.some(r => r.id === insertedLogs[2].id && r.blockchain)) {
     const targetLog = insertedLogs[2];
     let parsedRaw = {};
     try {
@@ -69,15 +60,6 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
       tamper_description: "Dữ liệu mẫu mô phỏng giả mạo log trong DB",
     });
 
-    const tamperedRecord = await logOps.getById(targetLog.id);
-    const tamperedCurrentHash = computeLogHash(tamperedRecord);
-    await verifyOps.insert({
-      log_id: targetLog.id,
-      is_intact: 0,
-      db_hash: tamperedCurrentHash,
-      blockchain_hash: targetLog.hash_sha256,
-      verified_by: performedBy,
-    });
   }
 
   const okCount = results.filter((r) => r.status === "ok").length;
@@ -95,7 +77,7 @@ async function seedSampleLogs({ performedBy = "system", markOneTampered = false 
  * Đồng bộ các log chưa có trên mạng Blockchain hiện tại lên Smart Contract
  */
 async function syncPendingLogsToBlockchain(performedBy = "system") {
-  const allLogs = await logOps.getAll({ limit: 500, offset: 0 });
+  const allLogs = await logOps.getPendingBlockchain();
   const synced = [];
   const failed = [];
   let checkedMissing = 0;
@@ -103,21 +85,21 @@ async function syncPendingLogsToBlockchain(performedBy = "system") {
   for (const log of allLogs) {
     if (!log.hash_sha256) continue;
     try {
+      if (computeLogHash(log) !== log.hash_sha256) {
+        checkedMissing++;
+        throw new Error("Hash nội bộ sai, không tự ghi lên blockchain");
+      }
       const alreadyOnChain = await isLogOnBlockchain(log.id);
-      if (alreadyOnChain && log.blockchain_tx_hash) {
-        continue;
-      }
+      if (alreadyOnChain) continue;
       checkedMissing++;
-      if (!alreadyOnChain) {
-        const bcResult = await storeHashOnBlockchain(log.id, log.hash_sha256);
-        await logOps.updateBlockchain({
-          id: log.id,
-          blockchain_tx_hash: bcResult.txHash,
-          blockchain_block_number: bcResult.blockNumber,
-          blockchain_timestamp: bcResult.timestamp,
-        });
-        synced.push(log.id);
-      }
+      const bcResult = await storeHashOnBlockchain(log.id, log.hash_sha256);
+      await logOps.updateBlockchain({
+        id: log.id,
+        blockchain_tx_hash: bcResult.txHash,
+        blockchain_block_number: bcResult.blockNumber,
+        blockchain_timestamp: bcResult.timestamp,
+      });
+      synced.push(log.id);
     } catch (err) {
       failed.push({ id: log.id, error: err.message });
     }

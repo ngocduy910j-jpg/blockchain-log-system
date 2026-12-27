@@ -9,7 +9,7 @@ const TURSO_AUTH_TOKEN = (process.env.TURSO_AUTH_TOKEN || "").trim();
 const USE_TURSO = Boolean(TURSO_DATABASE_URL);
 
 const DEFAULT_DB_PATH = path.join(__dirname, "data", "logs.db");
-const DB_PATH = process.env.DB_PATH
+const DB_PATH = process.env.DB_PATH === ":memory:" ? ":memory:" : process.env.DB_PATH
   ? path.isAbsolute(process.env.DB_PATH)
     ? process.env.DB_PATH
     : path.resolve(path.join(__dirname, ".."), process.env.DB_PATH)
@@ -210,6 +210,24 @@ async function initDatabase() {
       client.exec(SCHEMA_STATEMENTS.join(";\n") + ";");
       console.log("Database SQLite local đã khởi tạo thành công tại:", DB_PATH);
     }
+    // Migrate existing databases without assuming historical DB-only checks were on-chain.
+    for (const [table, definitions] of Object.entries({
+      security_logs: ["integrity TEXT DEFAULT 'pending'", "checked_at TEXT", "revision INTEGER DEFAULT 0"],
+      verify_history: ["integrity TEXT DEFAULT 'legacy'"]
+    })) {
+      const columns = await dbAll("PRAGMA table_info(" + table + ")");
+      for (const def of definitions) {
+        if (!columns.some(c => c.name === def.split(" ")[0])) {
+          await dbRun("ALTER TABLE " + table + " ADD COLUMN " + def);
+        }
+      }
+    }
+    await dbRun(`CREATE TRIGGER IF NOT EXISTS invalidate_check AFTER UPDATE OF
+      id,timestamp,level,source_ip,destination_ip,source_port,destination_port,protocol,
+      event_type,description,username,action,status,raw_data,hash_sha256 ON security_logs
+      BEGIN UPDATE security_logs SET integrity='pending', checked_at=NULL, revision=OLD.revision+1
+      WHERE id=NEW.id; END`);
+    await dbRun("CREATE TABLE IF NOT EXISTS scan_result (id INTEGER PRIMARY KEY, result TEXT NOT NULL)");
   })();
 
   try {
@@ -346,7 +364,10 @@ const logOps = {
         COALESCE(SUM(CASE WHEN level = 'ERROR' THEN 1 ELSE 0 END), 0) as error,
         COALESCE(SUM(CASE WHEN level = 'WARNING' THEN 1 ELSE 0 END), 0) as warning,
         COALESCE(SUM(CASE WHEN level = 'INFO' THEN 1 ELSE 0 END), 0) as info,
-        COALESCE(SUM(CASE WHEN is_tampered = 1 THEN 1 ELSE 0 END), 0) as tampered,
+        COALESCE(SUM(CASE WHEN integrity = 'tampered' THEN 1 ELSE 0 END), 0) as tampered,
+        COUNT(CASE WHEN integrity='verified' THEN 1 END) as verified,
+        COUNT(CASE WHEN integrity='pending' THEN 1 END) as pending,
+        COUNT(CASE WHEN integrity='unavailable' THEN 1 END) as unavailable,
         COALESCE(SUM(CASE WHEN blockchain_tx_hash IS NOT NULL THEN 1 ELSE 0 END), 0) as on_blockchain
       FROM security_logs
     `),
@@ -390,9 +411,12 @@ async function queryLogs({
     params.level = level;
   }
   if (tampered === "tampered") {
-    conditions.push("is_tampered = 1");
+    conditions.push("integrity = 'tampered'");
   } else if (tampered === "normal") {
-    conditions.push("is_tampered = 0");
+    conditions.push("integrity = 'verified'");
+  } else if (["pending","unavailable"].includes(tampered)) {
+    conditions.push("integrity = @integrity");
+    params.integrity = tampered;
   }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -436,14 +460,14 @@ async function deleteLogSafe(logId) {
 const verifyOps = {
   insert: (data) =>
     dbRun(
-      `INSERT INTO verify_history (log_id, is_intact, db_hash, blockchain_hash, verified_by)
-       VALUES (@log_id, @is_intact, @db_hash, @blockchain_hash, @verified_by)`,
+      `INSERT INTO verify_history (log_id, is_intact, db_hash, blockchain_hash, verified_by, integrity)
+       VALUES (@log_id, @is_intact, @db_hash, @blockchain_hash, @verified_by, @integrity)`,
       data
     ),
 
   getByLogId: (logId) =>
     dbAll(
-      `SELECT * FROM verify_history WHERE log_id = ? ORDER BY verified_at DESC LIMIT 10`,
+      `SELECT * FROM verify_history WHERE log_id = ? ORDER BY id DESC LIMIT 10`,
       [logId]
     ),
 
@@ -452,7 +476,7 @@ const verifyOps = {
       SELECT vh.*, sl.event_type, sl.level 
       FROM verify_history vh
       LEFT JOIN security_logs sl ON vh.log_id = sl.id
-      ORDER BY vh.verified_at DESC 
+      ORDER BY vh.id DESC
       LIMIT 20
     `),
 };
@@ -500,9 +524,10 @@ const DEFAULT_USERS = [
 /**
  * Khởi tạo tài khoản mặc định cho các vai trò nếu chưa tồn tại
  */
-async function ensureDefaultUsers() {
+async function ensureDefaultUsers(adminPassword) {
   let created = 0;
-  for (const account of DEFAULT_USERS) {
+  const accounts = adminPassword ? [{ ...DEFAULT_USERS[0], password: adminPassword }] : DEFAULT_USERS;
+  for (const account of accounts) {
     const existing = await userOps.getByUsername(account.username);
     if (!existing) {
       await userOps.insert({
@@ -517,7 +542,7 @@ async function ensureDefaultUsers() {
     }
   }
   if (created > 0) {
-    console.log(`Đã khởi tạo ${created} tài khoản mẫu (admin, analyst, auditor)`);
+    console.log(`Đã khởi tạo ${created} tài khoản`);
   }
   return created;
 }
@@ -526,7 +551,7 @@ module.exports = {
   DB_PATH,
   USE_TURSO,
   getStorageInfo,
-  dbExecScript,
+  dbExecScript, dbAll, dbRun, dbGet,
   initDatabase,
   userOps,
   logOps,

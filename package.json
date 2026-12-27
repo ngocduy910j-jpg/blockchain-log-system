@@ -4,9 +4,13 @@
   "description": "Hệ thống bảo vệ tính toàn vẹn log an ninh mạng bằng Blockchain",
   "main": "backend/server.js",
   "engines": {
-    "node": "20.x"
+    "node": "20.x || 22.x"
   },
   "scripts": {
+    "demo": "node scripts/demo.js",
+    "windows": "node scripts/demo.js --windows",
+    "napthe": "node scripts/demo.js --napthe",
+    "napthe:local": "node scripts/demo.js --napthe-local",
     "start": "node backend/server.js",
     "start:render": "node scripts/start-render.js",
     "build": "npx hardhat compile",
@@ -22,12 +26,14 @@
     "@libsql/client": "^0.14.0",
     "@nomicfoundation/hardhat-toolbox": "^4.0.0",
     "better-sqlite3": "^11.3.0",
+    "chart.js": "^4.4.0",
     "cors": "^2.8.5",
+    "csv-parse": "^7.0.3",
     "ethers": "^6.9.0",
+    "exceljs": "^4.4.0",
     "express": "^4.18.2",
     "hardhat": "^2.19.4",
     "multer": "^1.4.5-lts.1",
     "uuid": "^9.0.0"
-  },
-  "devDependencies": {}
+  }
 }

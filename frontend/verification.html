@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/assets/logo.svg" />
+    <title>Toàn vẹn dữ liệu – BlockLog Guard</title>
+    <link rel="stylesheet" href="/css/responsive.css" />
+  </head>
+  <body data-view="verification">
+    <div id="toast-container"></div>
+    <div id="sidebar-mount"></div>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1>Toàn vẹn dữ liệu</h1>
+          <p class="page-subtitle">Đối chiếu nhật ký với bằng chứng đã ghi trên Blockchain.</p>
+        </div>
+        <button class="btn" onclick="location.reload()">Làm mới</button>
+      </header>
+      <div class="page-body">
+        <section class="card featured mb-3">
+          <div class="scan-panel">
+            <div id="scan-box" aria-live="polite"></div>
+            <button id="verify-all-btn" class="btn btn-success" onclick="verifyAll()">Kiểm tra tất cả</button>
+          </div>
+          <div class="flow process">
+            <div data-symbol="logs">Nội dung log</div>
+            <div>Tính SHA-256</div>
+            <div data-symbol="blockchain">Đối chiếu Blockchain</div>
+            <div data-symbol="verify">Kết quả</div>
+          </div>
+          <a href="/logs?mode=verify" class="row-link">Chọn từng log để xác minh</a>
+        </section>
+        <section class="card">
+          <h2 class="mb-2">Lịch sử xác minh gần đây</h2>
+          <div id="results" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+    <script src="/js/shared.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/views.js"></script>
+    <script src="/js/scan.js"></script>
+  </body>
+</html>

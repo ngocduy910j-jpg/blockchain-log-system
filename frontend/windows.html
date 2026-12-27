@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/assets/logo.svg" />
+    <title>Windows Event Log – BlockLog Guard</title>
+    <link rel="stylesheet" href="/css/responsive.css" />
+  </head>
+  <body data-view="windows">
+    <div id="toast-container"></div>
+    <div id="sidebar-mount"></div>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1>Windows Event Log</h1>
+          <p class="page-subtitle">Sự kiện đăng nhập và đăng xuất trên máy Windows chạy BlockLog Guard.</p>
+        </div>
+        <button class="btn" onclick="location.reload()">Làm mới</button>
+      </header>
+      <div class="page-body">
+        <section class="card mb-2" id="source-status" aria-live="polite">Đang kiểm tra nguồn…</section>
+        <section class="card" id="windows-table" hidden>
+          <div class="card-header">
+            <h2 data-symbol="logs">Sự kiện Windows <span id="count"></span></h2>
+            <select aria-label="Mã sự kiện Windows" id="event-filter" class="form-select">
+              <option value="">Tất cả mã sự kiện</option>
+              <option value="4625">4625 · Đăng nhập thất bại</option>
+              <option value="4624">4624 · Đăng nhập thành công</option>
+              <option value="7001">7001 · Thông báo đăng nhập</option>
+              <option value="7002">7002 · Thông báo đăng xuất</option>
+            </select>
+          </div>
+          <div id="results"></div>
+          <p class="page-subtitle">
+            Chọn sự kiện để xem bản ghi, đối chiếu SHA-256 hoặc mô phỏng thay đổi trên bản sao trong database.
+          </p>
+        </section>
+        <div class="row mt-3" id="pager" hidden>
+          <button class="btn" id="prev">Trước</button><span id="position"></span
+          ><button class="btn" id="next">Sau</button>
+        </div>
+      </div>
+    </main>
+    <script src="/js/shared.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/windows.js"></script>
+    <script src="/js/views.js"></script>
+  </body>
+</html>

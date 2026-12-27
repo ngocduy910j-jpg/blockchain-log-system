@@ -6,6 +6,7 @@ const { loadEnvFile } = require("./auth");
 loadEnvFile();
 
 // Load deployment config
+const LOCAL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 let deploymentConfig = null;
 let contract = null;
 let provider = null;
@@ -15,38 +16,42 @@ let signer = null;
  * Load thông tin contract đã deploy
  */
 function loadDeploymentConfig() {
-  const configPath = path.join(__dirname, "config/deployment.json");
+  const configPath = process.env.DEPLOYMENT_PATH || path.join(__dirname, "config/deployment.json");
   if (!fs.existsSync(configPath)) {
     console.warn(
       "Chưa có deployment.json - chạy 'npm run deploy' trước."
     );
     return null;
   }
-  return JSON.parse(fs.readFileSync(configPath, "utf8"));
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  if (process.env.CONTRACT_ADDRESS) config.contractAddress = ethers.getAddress(process.env.CONTRACT_ADDRESS);
+  return config;
 }
 
 /**
  * Khởi tạo kết nối Blockchain
  */
-async function initBlockchain() {
+async function initBlockchain(rpc, config) {
   try {
-    deploymentConfig = loadDeploymentConfig();
+    deploymentConfig = config || loadDeploymentConfig();
     if (!deploymentConfig) {
       return false;
     }
 
     // Kết nối đến Hardhat node hoặc Ganache
     const rpcUrl = process.env.BLOCKCHAIN_RPC || "http://127.0.0.1:8545";
-    provider = new ethers.JsonRpcProvider(rpcUrl);
+    const request = new ethers.FetchRequest(rpcUrl);
+    request.timeout = 10000;
+    provider = rpc || new ethers.JsonRpcProvider(request);
 
     // Test kết nối
     const network = await provider.getNetwork();
     console.log(`Kết nối Blockchain thành công. Network: ${network.name}, ChainId: ${network.chainId}`);
 
     // Lấy signer (account đầu tiên của hardhat node)
-    const privateKey =
-      process.env.PRIVATE_KEY ||
-      "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // hardhat account #0
+    if (network.chainId !== 1337n && network.chainId !== 31337n && (!process.env.PRIVATE_KEY || process.env.PRIVATE_KEY === LOCAL_KEY))
+      throw new Error("Mạng ngoài cần PRIVATE_KEY riêng");
+    const privateKey = process.env.PRIVATE_KEY || LOCAL_KEY;
     signer = new ethers.Wallet(privateKey, provider);
     console.log(`Signer address: ${signer.address}`);
 
@@ -83,7 +88,14 @@ async function initBlockchain() {
  * @param {string} hashHex - Hash SHA-256 dạng hex string
  * @returns {Object} Transaction receipt
  */
-async function storeHashOnBlockchain(logId, hashHex) {
+let queue = Promise.resolve();
+function storeHashOnBlockchain(logId, hashHex) {
+  const next = queue.then(() => store(logId, hashHex));
+  queue = next.catch(() => {});
+  return next;
+}
+
+async function store(logId, hashHex) {
   if (!contract) {
     throw new Error("Chưa kết nối blockchain! Gọi initBlockchain() trước.");
   }
@@ -93,8 +105,9 @@ async function storeHashOnBlockchain(logId, hashHex) {
 
   console.log(`Đang ghi hash lên blockchain (${logId}): ${hashBytes32}`);
 
-  const tx = await contract.storeLogHash(logId, hashBytes32);
-  const receipt = await tx.wait();
+  const nonce = await provider.send("eth_getTransactionCount", [signer.address, "pending"]);
+  const tx = await contract.storeLogHash(logId, hashBytes32, { nonce: Number(nonce) });
+  const receipt = await tx.wait(1, 60000);
 
   console.log(`Ghi thành công. TX Hash: ${receipt.hash}, Block: ${receipt.blockNumber}`);
 
@@ -187,7 +200,7 @@ async function getBlockchainStatus() {
     }
     const blockNumber = await provider.getBlockNumber();
     const network = await provider.getNetwork();
-    const totalLogs = await getTotalLogsOnChain();
+    const totalLogs = Number(await contract.getTotalLogs());
     return {
       connected: true,
       blockNumber,
@@ -202,6 +215,7 @@ async function getBlockchainStatus() {
 }
 
 module.exports = {
+  getIds: async () => Array.from(await contract.getAllLogIds()),
   initBlockchain,
   storeHashOnBlockchain,
   getHashFromBlockchain,
