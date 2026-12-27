@@ -31,7 +31,8 @@ function requireLogin() {
   const token = getAuthToken();
   const user = getCurrentUser();
   if (!token || !user) {
-    window.location.href = '/login';
+    const next = { '/windows.html': 'windows', '/deposits.html': 'deposits' }[location.pathname];
+    window.location.href = next ? '/login?source=' + next : '/login';
     return null;
   }
   return user;
@@ -71,11 +72,11 @@ function escapeHtml(value) {
 // Toast notifications
 function showToast(message, type = 'info', duration = 4000) {
   const container = document.getElementById('toast-container') || createToastContainer();
-  const icons = { success: '✓', error: '✕', warning: '!', info: 'i' };
+  const icons = { success: 'check', error: 'alerts', warning: 'alerts', info: 'unknown' };
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `<span style="font-weight:700;">${icons[type] || 'i'}</span><span>${escapeHtml(message)}</span>`;
+  toast.innerHTML = `<span style="font-weight:700;">${icon(icons[type] || 'unknown', 18)}</span><span>${escapeHtml(message)}</span>`;
   container.appendChild(toast);
 
   setTimeout(() => {
@@ -142,10 +143,16 @@ function formatTimestamp(ts) {
   if (!ts) return '—';
   try {
     return new Date(ts).toLocaleString('vi-VN', {
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
     });
-  } catch { return ts; }
+  } catch {
+    return ts;
+  }
 }
 
 function shortHash(hash) {
@@ -174,19 +181,33 @@ function getStatusBadge(status) {
   return `<span class="badge ${map[status] || 'badge-info'}">${escapeHtml(status || '—')}</span>`;
 }
 
-function getTamperedBadge(isTampered) {
-  if (isTampered) return `<span class="badge badge-tampered">BỊ GIẢ MẠO</span>`;
-  return `<span class="badge badge-success">✓ Nguyên vẹn</span>`;
+function integrityBadge(state) {
+  const badges = {
+    verified: ['success', 'Nguyên vẹn'],
+    tampered: ['tampered', 'Bị sửa đổi'],
+    pending: ['warning', 'Chưa kiểm tra'],
+    unavailable: ['neutral', 'Không thể xác minh'],
+    legacy: ['info', 'Lịch sử cũ · chưa rõ nguồn'],
+  };
+  const [color, label] = badges[state] || badges.pending;
+  return (
+    '<span class="badge badge-' +
+    color +
+    '">' +
+    icon({ verified: 'verify', tampered: 'alerts', pending: 'clock' }[state] || 'unknown') +
+    label +
+    '</span>'
+  );
 }
 
 function getBlockchainBadge(txHash) {
-  if (txHash) return `<span class="badge badge-info" title="${escapeHtml(txHash)}">On-Chain</span>`;
-  return `<span class="badge" style="background:rgba(107,114,128,0.2);color:#9ca3af;border:1px solid rgba(107,114,128,0.3);">Off-Chain</span>`;
+  if (txHash) return `<span class="badge badge-info" title="${escapeHtml(txHash)}">Có mã TX</span>`;
+  return `<span class="badge badge-neutral">Chờ ghi</span>`;
 }
 
 // Sidebar active state
 function setActiveSidebarItem(page) {
-  document.querySelectorAll('.nav-item').forEach(item => {
+  document.querySelectorAll('.nav-item').forEach((item) => {
     item.classList.remove('active');
   });
   const active = document.querySelector(`.nav-item[data-page="${page}"]`);
@@ -203,97 +224,26 @@ async function loadBlockchainStatus() {
     const blockEl = document.getElementById('bc-block-num');
 
     if (status.connected) {
-      if (dotEl) { dotEl.className = 'bc-status-dot'; }
-      if (textEl) textEl.textContent = 'Đang kết nối';
+      if (dotEl) {
+        dotEl.className = 'bc-status-dot';
+      }
+      if (textEl) textEl.textContent = 'Đã kết nối';
       if (blockEl) blockEl.textContent = `Block #${status.blockNumber}`;
     } else {
-      if (dotEl) { dotEl.className = 'bc-status-dot offline'; }
+      if (dotEl) {
+        dotEl.className = 'bc-status-dot offline';
+      }
       if (textEl) textEl.textContent = 'Mất kết nối';
       if (blockEl) blockEl.textContent = '—';
     }
+    return status;
   } catch {
     const dotEl = document.getElementById('bc-status-dot');
     const textEl = document.getElementById('bc-status-text');
     if (dotEl) dotEl.className = 'bc-status-dot offline';
-    if (textEl) textEl.textContent = 'Offline';
+    if (textEl) textEl.textContent = 'Mất kết nối';
+    const block = document.getElementById('bc-block-num');
+    if (block) block.textContent = '—';
+    return { connected: false };
   }
-}
-
-// Sidebar HTML
-function getSidebarHTML(activePage) {
-  const user = getCurrentUser();
-  const isAdmin = user && user.role === 'ADMIN';
-
-  const navItems = [
-    { page: 'dashboard', label: 'Dashboard', href: '/' },
-    { page: 'logs', label: 'Danh Sách Log', href: '/logs' },
-    { page: 'verify', label: 'Kiểm Tra Toàn Vẹn', href: '/logs?mode=verify' },
-  ];
-
-  if (isAdmin) {
-    navItems.push({ page: 'tamper', label: 'Mô Phỏng Giả Mạo', href: '/logs?mode=tamper' });
-  }
-
-  navItems.push({
-    page: 'audit',
-    label: isAdmin ? 'Audit & Tài Khoản' : 'Audit Trail',
-    href: '/audit',
-  });
-
-  const userBox = user
-    ? `
-      <div style="padding:0.75rem;margin:0 0.75rem 0.75rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-md);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:4px;">
-          <span style="font-size:0.78rem;font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(user.full_name)}</span>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
-          <code style="font-size:0.7rem;color:var(--text-muted);">@${escapeHtml(user.username)}</code>
-          ${getRoleLabel(user.role)}
-        </div>
-        <button onclick="logout()" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:0.6rem;">
-          Đăng Xuất
-        </button>
-      </div>
-    `
-    : '';
-
-  return `
-    <aside class="sidebar">
-      <div class="sidebar-logo">
-        <div class="logo-icon" style="font-size:0.95rem;font-weight:800;letter-spacing:0.05em;">BL</div>
-        <div>
-          <div class="logo-text">BlockLog Guard</div>
-          <div class="logo-sub">BLOCKCHAIN SECURITY</div>
-        </div>
-      </div>
-      
-      <nav class="sidebar-nav">
-        <div class="nav-section-title">Điều hướng</div>
-        ${navItems.map(item => `
-          <a href="${item.href}" class="nav-item${activePage === item.page ? ' active' : ''}" data-page="${item.page}">
-            <span>${item.label}</span>
-          </a>
-        `).join('')}
-
-        <div class="nav-section-title" style="margin-top:1rem;">Thông Tin</div>
-        <div class="blockchain-status">
-          <div class="flex items-center gap-1" style="margin-bottom:6px;">
-            <span class="bc-status-dot" id="bc-status-dot"></span>
-            <span style="font-size:0.75rem;font-weight:600;color:var(--text-secondary)" id="bc-status-text">Đang kết nối...</span>
-          </div>
-          <div style="font-size:0.65rem;color:var(--text-muted);">Blockchain RPC Node</div>
-          <div style="font-size:0.65rem;color:var(--primary-light);margin-top:3px;" id="bc-block-num">—</div>
-        </div>
-      </nav>
-      
-      ${userBox}
-
-      <div style="padding:0.75rem;border-top:1px solid var(--border);">
-        <div style="font-size:0.65rem;color:var(--text-muted);text-align:center;">
-          Đồ Án Chuyên Ngành<br>
-          <span style="color:var(--primary-light)">Blockchain Log Integrity</span>
-        </div>
-      </div>
-    </aside>
-  `;
 }

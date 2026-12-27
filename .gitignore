@@ -23,3 +23,7 @@ backend/data/*.sqlite
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Local editor configuration and generated upload bundle
+.claude/
+integration/napthe/upload-domain.zip

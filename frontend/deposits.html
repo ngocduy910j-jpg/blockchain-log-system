@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/assets/logo.svg" />
+    <title>Đối soát nạp tiền – BlockLog Guard</title>
+    <link rel="stylesheet" href="/css/responsive.css" />
+  </head>
+  <body data-view="deposits">
+    <div id="toast-container"></div>
+    <div id="sidebar-mount"></div>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1>Đối soát nạp tiền</h1>
+          <p class="page-subtitle">
+            Chỉ đọc đơn của tài khoản thử nghiệm. Mốc gốc là lần đầu BlockLog Guard quan sát đơn.
+          </p>
+        </div>
+        <button class="btn" onclick="location.reload()">Làm mới</button>
+      </header>
+      <div class="page-body">
+        <section id="shop" class="card mb-2" hidden>
+          <div class="card-header"><h2>Website nạp tiền</h2><span class="badge badge-info">Cổng thử nghiệm</span></div>
+          <p>Mỗi nút mở một phiên riêng ở tab mới. Đơn được ghi mốc tự động khi khách tạo.</p>
+          <div class="flex gap-1 mt-2">
+            <button class="btn btn-primary" data-actor="khach01">Mở ví khách · khach01</button>
+            <button class="btn" data-actor="ctv01">Mở trang cộng tác viên · ctv01</button>
+          </div>
+          <p class="page-subtitle">Chỉ dùng tiền thử. Đơn, số dư và bằng chứng mất khi máy chủ khởi động lại.</p>
+        </section>
+        <section id="local-lab" class="card mb-2" hidden>
+          <div class="card-header">
+            <h2 data-symbol="scan">Đơn thử D001</h2>
+            <span class="badge badge-info">Dữ liệu mô phỏng</span>
+          </div>
+          <p>Khách chuyển 1.002.000 đ, gồm phí 2.000 đ. Ví khách cần nhận 1.000.000 đ.</p>
+          <p class="page-subtitle">
+            Chọn tình huống để cập nhật nguồn thử và đối soát ngay. Chọn “Cộng đúng” để khôi phục sau khi thử.
+          </p>
+          <div id="scenarios" class="flex gap-1 mt-2">
+            <button class="btn" data-value="paid">Cộng đúng</button>
+            <button class="btn" data-value="missing">Chưa cộng ví</button>
+            <button class="btn" data-value="wrongWallet">Sai ví nhận</button>
+            <button class="btn" data-value="short">Chỉ cộng 100.000 đ</button>
+          </div>
+          <p id="local-result" role="status" class="mt-2"></p>
+        </section>
+        <form id="track" class="card mb-2">
+          <label for="order" class="form-label">Mã đơn nạp tiền</label>
+          <div class="flex gap-1">
+            <input
+              class="form-input"
+              style="flex: 1 1 210px"
+              id="order"
+              required
+              pattern="[A-Za-z0-9_\-]{1,50}"
+              placeholder="Mã đơn trên website nạp thẻ"
+            />
+            <button class="btn btn-primary" data-symbol="scan">Theo dõi đơn</button>
+          </div>
+          <p class="page-subtitle">
+            Tạo đơn thử và nhập mã khi đơn còn chờ duyệt. Hệ thống đọc lại mỗi 10 giây trong phiên này.
+          </p>
+        </form>
+        <div role="status" id="notice"></div>
+        <div id="orders"></div>
+      </div>
+    </main>
+    <script src="/js/shared.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/deposits.js"></script>
+  </body>
+</html>

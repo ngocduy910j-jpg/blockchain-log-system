@@ -1,0 +1,4 @@
+level,event_type,source_ip,description
+INFO,HTTP_OK,192.0.2.10,"Truy cập trang chủ, HTTP 200"
+WARNING,SSH_LOGIN,192.0.2.11,Đăng nhập SSH thất bại
+INFO,DEMO_DELETE,192.0.2.12,Bản ghi thử dành riêng cho minh họa xóa

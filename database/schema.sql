@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS security_logs (
   blockchain_tx_hash TEXT,
   blockchain_block_number INTEGER,
   blockchain_timestamp TEXT,
+  integrity TEXT DEFAULT 'pending',
+  checked_at TEXT,
+  revision INTEGER DEFAULT 0,
   is_tampered INTEGER DEFAULT 0,
   tampered_at TEXT,
   tamper_description TEXT,
@@ -50,6 +53,7 @@ CREATE TABLE IF NOT EXISTS verify_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   log_id TEXT NOT NULL,
   verified_at TEXT DEFAULT (datetime('now', 'localtime')),
+  integrity TEXT DEFAULT 'legacy',
   is_intact INTEGER NOT NULL,
   db_hash TEXT,
   blockchain_hash TEXT,
@@ -77,3 +81,5 @@ CREATE INDEX IF NOT EXISTS idx_logs_source_ip ON security_logs(source_ip);
 CREATE INDEX IF NOT EXISTS idx_logs_is_tampered ON security_logs(is_tampered);
 CREATE INDEX IF NOT EXISTS idx_verify_log_id ON verify_history(log_id);
 CREATE INDEX IF NOT EXISTS idx_audit_performed_at ON audit_trail(performed_at);
+
+CREATE TABLE IF NOT EXISTS scan_result (id INTEGER PRIMARY KEY, result TEXT NOT NULL);

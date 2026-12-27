@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/assets/logo.svg" />
+    <title>Blockchain – BlockLog Guard</title>
+    <link rel="stylesheet" href="/css/responsive.css" />
+  </head>
+  <body data-view="blockchain">
+    <div id="toast-container"></div>
+    <div id="sidebar-mount"></div>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1>Blockchain</h1>
+          <p class="page-subtitle">Các giao dịch ghi log đã lưu trong hệ thống.</p>
+        </div>
+        <button class="btn" onclick="location.reload()">Làm mới</button>
+      </header>
+      <div class="page-body">
+        <section class="blockchain-card mb-3" id="network-info">Đang tải trạng thái mạng…</section>
+        <section class="card featured">
+          <div class="row">
+            <h2>Block có giao dịch ghi log</h2>
+            <button class="btn btn-sm" id="clear-block" hidden>Xem tất cả trong trang</button>
+          </div>
+          <p class="page-subtitle">
+            Sắp theo số block trong trang nhật ký hiện tại. Nét đứt chỉ khoảng trống giữa các số block.
+          </p>
+          <div id="blocks" class="blocks"></div>
+          <h2 class="mb-2">Giao dịch đã ghi nhận</h2>
+          <div id="results" aria-live="polite"></div>
+        </section>
+        <div class="row mt-3" id="pager" hidden>
+          <button class="btn" id="prev">Trước</button><span id="position"></span
+          ><button class="btn" id="next">Sau</button>
+        </div>
+      </div>
+    </main>
+    <script src="/js/shared.js"></script>
+    <script src="/js/ui.js"></script>
+    <script src="/js/views.js"></script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+{
+ "name": "blocklog-local-php",
+ "private": true,
+ "dependencies": {
+  "@php-wasm/node": "3.1.54",
+  "@php-wasm/universal": "3.1.54"
+ }
+}

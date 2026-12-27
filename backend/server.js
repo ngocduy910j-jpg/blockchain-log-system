@@ -14,8 +14,7 @@ const {
 } = require("./database");
 const {
   initBlockchain,
-  storeHashOnBlockchain,
-  verifyOnBlockchain,
+  getHashFromBlockchain,
   getBlockchainStatus,
 } = require("./blockchain");
 const { computeLogHash, generateLogId } = require("./utils");
@@ -30,6 +29,8 @@ const { seedSampleLogs, syncPendingLogsToBlockchain } = require("./seedService")
 
 loadEnvFile();
 
+const integrity = require("./integrity");
+const workflows = require("./workflows");
 const app = express();
 const PORT = process.env.PORT || 3000;
 app.set("trust proxy", 1);
@@ -79,19 +80,7 @@ async function recordLiveSecurityLog(req, event) {
 
     const hash = computeLogHash(logData);
     logData.hash_sha256 = hash;
-    await logOps.insert(logData);
-
-    try {
-      const bcResult = await storeHashOnBlockchain(id, hash);
-      await logOps.updateBlockchain({
-        id,
-        blockchain_tx_hash: bcResult.txHash,
-        blockchain_block_number: bcResult.blockNumber,
-        blockchain_timestamp: bcResult.timestamp,
-      });
-    } catch {
-      // Nếu Blockchain tạm offline, log vẫn lưu trong DB để đồng bộ sau
-    }
+    await workflows.save(logData);
   } catch (err) {
     console.warn("Không thể ghi live security log:", err.message);
   }
@@ -117,6 +106,7 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 // Serve frontend static files
+app.get("/vendor/chart.js", (_,res) => res.sendFile(path.join(__dirname, "../node_modules/chart.js/dist/chart.umd.js")));
 app.use(express.static(path.join(__dirname, "../frontend")));
 
 // Request logging
@@ -158,6 +148,7 @@ app.get("/api/blockchain/status", async (req, res) => {
  * Đăng ký tài khoản mới (tự động gán vai trò ANALYST hoặc AUDITOR, không cho tự đăng ký ADMIN)
  */
 app.post("/api/auth/register", async (req, res) => {
+  if (app.locals.onlineDemo) return res.status(403).json({ success: false, error: "Bản demo đã tắt đăng ký." });
   try {
     const { username, password, full_name, email, role } = req.body || {};
 
@@ -480,6 +471,7 @@ app.patch("/api/users/:id/toggle", requireAuth, requireRole("ADMIN"), async (req
  * POST /api/logs
  * Nhận log mới, tính hash SHA-256, lưu DB, ghi hash lên Blockchain (ADMIN, ANALYST)
  */
+workflows.mount(app, requireAuth, requireRole);
 app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, res) => {
   try {
     const {
@@ -526,23 +518,15 @@ app.post("/api/logs", requireAuth, requireRole("ADMIN", "ANALYST"), async (req, 
       hash_sha256: null,
     };
 
+    for (const key of ["source_port","destination_port"]) {
+      if (logData[key] != null) logData[key] = Number(logData[key]);
+      if (logData[key] != null && (!Number.isInteger(logData[key]) || logData[key]<0 || logData[key]>65535))
+        return res.status(400).json({success:false,error:"Cổng không hợp lệ"});
+    }
     const hash = computeLogHash(logData);
     logData.hash_sha256 = hash;
 
-    await logOps.insert(logData);
-
-    let blockchainResult = null;
-    try {
-      blockchainResult = await storeHashOnBlockchain(id, hash);
-      await logOps.updateBlockchain({
-        id,
-        blockchain_tx_hash: blockchainResult.txHash,
-        blockchain_block_number: blockchainResult.blockNumber,
-        blockchain_timestamp: blockchainResult.timestamp,
-      });
-    } catch (bcError) {
-      console.warn("Không thể ghi lên blockchain:", bcError.message);
-    }
+    const blockchainResult = await workflows.save(logData);
 
     await auditOps.insert({
       action: "LOG_CREATED",
@@ -644,6 +628,7 @@ app.post("/api/logs/sync-blockchain", requireAuth, requireRole("ADMIN"), async (
     const result = await syncPendingLogsToBlockchain(
       `${req.user.username} (${req.user.role})`
     );
+    if (result.syncedCount) integrity.startScan("sync");
     res.json({
       success: true,
       message: `Đã đồng bộ ${result.syncedCount}/${result.totalPending} log lên Blockchain`,
@@ -682,62 +667,7 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
       return res.status(404).json({ success: false, error: "Không tìm thấy log" });
     }
 
-    const currentHash = computeLogHash(log);
-
-    const result = {
-      logId: log.id,
-      dbHash: currentHash,
-      storedHash: log.hash_sha256,
-      dbIntact: currentHash === log.hash_sha256,
-      blockchainVerified: false,
-      blockchainHash: null,
-      isIntact: false,
-      message: "",
-    };
-
-    try {
-      const bcResult = await verifyOnBlockchain(log.id, currentHash);
-      result.blockchainVerified = true;
-      result.blockchainHash = bcResult.blockchainHash;
-      result.isIntact = bcResult.isIntact;
-      result.blockchainTimestamp = bcResult.blockchainTimestamp;
-      result.recorder = bcResult.recorder;
-
-      if (bcResult.isIntact) {
-        result.message = "Log NGUYÊN VẸN - Hash khớp với Blockchain";
-      } else {
-        result.message = "CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI - Hash không khớp!";
-      }
-    } catch (bcError) {
-      result.isIntact = result.dbIntact;
-      result.blockchainHash = log.hash_sha256;
-      if (result.dbIntact) {
-        result.message = "Blockchain offline/chưa ghi on-chain - Đã đối chiếu hash lưu trữ DB: NGUYÊN VẸN";
-      } else {
-        result.message = "CẢNH BÁO: Log ĐÃ BỊ SỬA ĐỔI (Hash DB hiện tại khác hash gốc)!";
-      }
-    }
-
-    const actor = `${req.user.username} (${req.user.role})`;
-
-    await verifyOps.insert({
-      log_id: log.id,
-      is_intact: result.isIntact ? 1 : 0,
-      db_hash: currentHash,
-      blockchain_hash: result.blockchainHash,
-      verified_by: actor,
-    });
-
-    await auditOps.insert({
-      action: "LOG_VERIFIED",
-      log_id: log.id,
-      details: JSON.stringify({
-        isIntact: result.isIntact,
-        blockchainVerified: result.blockchainVerified,
-      }),
-      performed_by: actor,
-    });
-
+    const result = await integrity.verify(log, req.user.username + " (" + req.user.role + ")");
     res.json({ success: true, data: result });
   } catch (error) {
     console.error("Lỗi verify:", error);
@@ -892,6 +822,10 @@ app.delete("/api/logs/:id/simulate-delete", requireAuth, requireRole("ADMIN"), a
       return res.status(404).json({ success: false, error: "Log không tồn tại" });
     }
 
+    if (log.event_type !== "DEMO_DELETE") return res.status(409).json({success:false,error:"Chỉ được xóa dữ liệu thử DEMO_DELETE"});
+    if (!log.blockchain_tx_hash) return res.status(409).json({success:false,error:"Chỉ mô phỏng xóa log đã ghi blockchain"});
+    try { await getHashFromBlockchain(log.id); }
+    catch { return res.status(409).json({success:false,error:"Chưa xác nhận được ID trên blockchain"}); }
     await deleteLogSafe(req.params.id);
 
     await auditOps.insert({
@@ -938,11 +872,18 @@ app.get("/api/audit", requireAuth, async (req, res) => {
 });
 
 // Frontend routes
+app.use("/api", (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  console.error(err.message);
+  res.status(err.status || 500).json({ success:false, error:err.status === 413 ? "Nội dung quá lớn" : "Không thể xử lý yêu cầu" });
+});
+
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "../frontend/index.html"));
 });
 
 app.get("/login", (req, res) => {
+  if (app.locals.onlineDemo && !req.query.source) return res.redirect("/login?source=deposits");
   res.sendFile(path.join(__dirname, "../frontend/login.html"));
 });
 
@@ -960,13 +901,14 @@ app.get("/detail/:id", (req, res) => {
 
 // Startup
 
-async function startServer() {
+async function startServer(rpc, config) {
   console.log("BlockLog Guard - Blockchain Log Integrity System");
 
   await initDatabase();
-  await ensureDefaultUsers();
+  app.locals.onlineDemo = config?.onlineDemo === true;
+  await ensureDefaultUsers(app.locals.onlineDemo ? process.env.DEMO_ADMIN_PASSWORD : undefined);
 
-  const blockchainConnected = await initBlockchain();
+  const blockchainConnected = await initBlockchain(rpc, config);
   if (!blockchainConnected) {
     console.warn("Chạy không có blockchain - một số tính năng bị giới hạn");
   }
@@ -979,7 +921,11 @@ async function startServer() {
     await seedSampleLogs({ performedBy: "auto-seed", markOneTampered: true });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  integrity.schedule();
+  if (!rpc && process.env.RENDER === "true" && !process.env.CONTRACT_ADDRESS) {
+    require("./deposits").startDeposits(app, { shop: require("./shop").createShop() });
+  }
+  app.listen(PORT, rpc && !app.locals.onlineDemo ? "127.0.0.1" : "0.0.0.0", () => {
     const storage = getStorageInfo();
     console.log(`Database mode: ${storage.type}`);
     console.log(`Server đang chạy tại: http://localhost:${PORT}`);
@@ -987,7 +933,7 @@ async function startServer() {
     console.log(`Dashboard: http://localhost:${PORT}/`);
 
     const syncExisting = () => {
-      syncPendingLogsToBlockchain("auto-sync").catch((err) => {
+      syncPendingLogsToBlockchain("auto-sync").then(() => integrity.startScan("startup")).catch((err) => {
         console.warn("Lỗi tự động đồng bộ Blockchain:", err.message);
       });
     };
@@ -995,23 +941,25 @@ async function startServer() {
     if (blockchainConnected) {
       syncExisting();
     } else {
-      let attempts = 0;
+      let connecting = false;
       const retryTimer = setInterval(async () => {
-        attempts++;
-        const ok = await initBlockchain();
+        if (connecting) return;
+        connecting = true;
+        const ok = await initBlockchain(rpc, config);
+        connecting = false;
         if (ok) {
           clearInterval(retryTimer);
           console.log("Đã kết nối lại Blockchain, tiến hành đồng bộ log lên Smart Contract...");
           syncExisting();
-        } else if (attempts >= 30) {
-          clearInterval(retryTimer);
         }
       }, 5000);
     }
   });
 }
 
-startServer().catch((err) => {
+module.exports = app;
+module.exports.startServer = startServer;
+if (require.main === module) startServer().catch((err) => {
   console.error("Không thể khởi động server:", err);
   process.exit(1);
 });
