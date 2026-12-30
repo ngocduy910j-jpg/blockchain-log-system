@@ -13,6 +13,16 @@ Mở [Đối soát nạp tiền](https://blocklog-napthe.onrender.com/deposits.h
 
 Chỉ cổng chuyển tiền là mô phỏng. Website thử ghi đơn, giao dịch và số dư vào SQLite trong RAM. Dữ liệu và Hardhat mất khi dịch vụ khởi động lại. Tối đa 10 đơn mỗi phiên. Nhật ký cho biết tài khoản được cấp phiên thao tác, không xác định danh tính người thật.
 
+## Demo 2 · Phát hiện sửa log trong database
+
+1. Đăng nhập bằng quyền quản trị. Trong **Lịch sử thao tác**, chọn **Xem bằng chứng** cạnh **ctv01 · Sửa đơn**. Nếu log đang bị giả mạo từ lần thử trước, chọn **Khôi phục log** trước khi bắt đầu.
+2. Chọn **Kiểm tra toàn vẹn** để trình bày kết quả ban đầu. Khi log đã được ghi lên Blockchain, chọn **Demo 2 · Sửa database**.
+3. Chọn **Điền ví dụ che giấu thao tác** hoặc sửa riêng một trường, chẳng hạn đổi người dùng từ `ctv01` sang `ctv02`. Chọn **Ghi vào database**. Chỉ dùng log thử vì thao tác này cập nhật thật một dòng trong `security_logs`. Đơn nạp và số dư giữ nguyên.
+4. Máy chủ đọc lại dòng vừa ghi, tính SHA-256 và tự đối chiếu Blockchain. Khi hash khác, trang hiện **Phát hiện thay đổi**. Bảng trước và sau dùng bản sao trong database. Blockchain chỉ cung cấp hash để kiểm chứng. Khi mất kết nối, kết quả là chưa thể xác minh.
+5. Chọn **Khôi phục log** để trả lại các giá trị ban đầu và tự kiểm tra lần nữa.
+
+Demo mô phỏng người có quyền ghi database. Nhật ký quản trị ghi nhận tài khoản chạy demo. Thao tác sửa từ công cụ ngoài ứng dụng được kiểm tra khi quét định kỳ hoặc khi chọn **Kiểm tra toàn vẹn**.
+
 ## Chạy trên máy cá nhân, không cần domain
 
 Nhấp đúp `start-napthe-local.bat` từ thư mục gốc. Khi đã cài gói, cũng có thể dùng `npm run napthe:local`. Mở [Đối soát nạp tiền](http://127.0.0.1:3120/deposits.html) và đăng nhập `admin` / `admin123`. Dùng một chế độ tại một thời điểm vì hai chế độ cùng dùng cổng 3120.
