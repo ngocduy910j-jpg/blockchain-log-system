@@ -212,7 +212,7 @@ async function initDatabase() {
     }
     // Migrate existing databases without assuming historical DB-only checks were on-chain.
     for (const [table, definitions] of Object.entries({
-      security_logs: ["integrity TEXT DEFAULT 'pending'", "checked_at TEXT", "revision INTEGER DEFAULT 0"],
+      security_logs: ["integrity TEXT DEFAULT 'pending'", "checked_at TEXT", "revision INTEGER DEFAULT 0", "demo_backup TEXT"],
       verify_history: ["integrity TEXT DEFAULT 'legacy'"]
     })) {
       const columns = await dbAll("PRAGMA table_info(" + table + ")");
@@ -330,6 +330,21 @@ const logOps = {
 
   getById: (id) => dbGet(`SELECT * FROM security_logs WHERE id = ?`, [id]),
 
+  editDemoRow: (log, fields, backup, summary) =>
+    dbRun(`UPDATE security_logs SET username=?, action=?, level=?, description=?,
+      demo_backup=?, is_tampered=1, tamper_description=?, tampered_at=datetime('now','localtime'),
+      updated_at=datetime('now','localtime')
+      WHERE id=? AND revision=? AND is_tampered=0`,
+      [fields.username, fields.action, fields.level, fields.description,
+       JSON.stringify(backup), summary, log.id, log.revision]),
+
+  restoreDemoRow: (log, fields) =>
+    dbRun(`UPDATE security_logs SET username=?, action=?, level=?, description=?,
+      demo_backup=NULL, is_tampered=0, tamper_description=NULL, tampered_at=NULL,
+      updated_at=datetime('now','localtime')
+      WHERE id=? AND revision=? AND demo_backup IS NOT NULL`,
+      [fields.username, fields.action, fields.level, fields.description, log.id, log.revision]),
+
   markTampered: (data) =>
     dbRun(
       `UPDATE security_logs 
@@ -339,7 +354,7 @@ const logOps = {
            description = @new_description,
            raw_data = @new_raw_data,
            updated_at = datetime('now', 'localtime')
-       WHERE id = @id`,
+       WHERE id = @id AND is_tampered = 0`,
       data
     ),
 

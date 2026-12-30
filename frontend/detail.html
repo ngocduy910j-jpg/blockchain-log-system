@@ -30,7 +30,10 @@
             <h1 class="page-title" id="page-title">Chi tiết log</h1>
             <p class="page-subtitle" id="log-id-display">Đang tải...</p>
           </div>
-          <div class="flex gap-1">
+          <div class="flex gap-1" style="flex-wrap:wrap">
+            <button class="btn btn-danger btn-sm" id="demo-edit" style="display:none" onclick="openDatabaseDemo()">
+              Demo 2 · Sửa database
+            </button>
             <button class="btn btn-success" id="verify-btn" onclick="verifyIntegrity()">
               Kiểm tra toàn vẹn
             </button>
@@ -123,6 +126,7 @@
             <!-- Verify Result Section -->
             <div id="verify-result-section" style="margin-bottom: 1.25rem; display: none">
               <div id="verify-result-card"></div>
+              <div id="demo-comparison" class="card" style="display:none;margin-top:1rem;padding:16px;overflow-wrap:anywhere"></div>
 
               <!-- Hash Comparison -->
               <div class="card" style="margin-top: 1rem">
@@ -195,6 +199,26 @@
           </div>
         </div>
       </main>
+    </div>
+
+    <div class="modal-overlay" id="database-demo" role="dialog" aria-modal="true" aria-labelledby="demo-title">
+      <form class="modal" style="width:min(720px,100%)" onsubmit="saveDatabaseDemo(event)">
+        <div class="modal-header">
+          <h3 id="demo-title">Demo 2 · Mô phỏng sửa trái phép database</h3>
+          <button type="button" class="btn btn-ghost" onclick="closeDatabaseDemo()" aria-label="Đóng">✕</button>
+        </div>
+        <div class="modal-body">
+          <p>Bảng <strong>security_logs</strong> · <code id="demo-id"></code></p>
+          <p class="page-subtitle">Thao tác này ghi thật vào log thử. Đơn nạp, số dư ví và hash gốc được giữ nguyên.</p>
+          <div id="demo-fields" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;margin:16px 0;overflow-wrap:anywhere"></div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillDatabaseDemo()">Điền ví dụ che giấu thao tác</button>
+          <p id="demo-error" role="alert" style="color:var(--danger)"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" onclick="closeDatabaseDemo()">Hủy</button>
+          <button class="btn btn-danger" id="demo-save">Ghi vào database</button>
+        </div>
+      </form>
     </div>
 
     <!-- Tamper Modal -->
@@ -287,6 +311,23 @@
       }
 
       function renderLogDetail(log) {
+        const comparison = document.getElementById('demo-comparison');
+        comparison.style.display = 'none';
+        if (log.demo_backup) {
+          try {
+            const original = JSON.parse(log.demo_backup);
+            comparison.innerHTML = '<strong>Demo 2 · So sánh với bản sao trước khi sửa trong database</strong>';
+            for (const [key, label] of Object.entries(demoLabels)) {
+              if (original[key] === log[key]) continue;
+              const row = document.createElement('div');
+              row.textContent = label + ' · ' + (original[key] || '—') + ' → ' + (log[key] || '—');
+              comparison.append(row);
+            }
+            comparison.style.display = 'block';
+          } catch {
+            // A damaged demo backup must not prevent showing the blockchain result.
+          }
+        }
         document.getElementById('page-title').textContent = log.event_type;
         document.getElementById('log-id-display').textContent = `ID: ${log.id}`;
         document.getElementById('log-timestamp-badge').textContent = formatTimestamp(log.timestamp);
@@ -298,6 +339,8 @@
 
         // Update action buttons (chỉ ADMIN mới có quyền giả mạo / khôi phục)
         if (isAdmin) {
+          document.getElementById('demo-edit').style.display =
+            !log.is_tampered && log.blockchain_tx_hash ? 'inline-flex' : 'none';
           document.getElementById('delete-demo').style.display =
             log.event_type === 'DEMO_DELETE' && log.blockchain_tx_hash ? 'inline-flex' : 'none';
           document.getElementById('tamper-btn').style.display = log.is_tampered ? 'none' : 'inline-flex';
@@ -448,13 +491,13 @@
           '</p>';
       }
 
-      async function verifyIntegrity() {
+      async function verifyIntegrity(automaticResult) {
         const btn = document.getElementById('verify-btn');
         btn.innerHTML = '<span class="spinner"></span> Đang xác minh...';
         btn.disabled = true;
 
         try {
-          const res = await apiPost(`/logs/${LOG_ID}/verify`);
+          const res = automaticResult || await apiPost(`/logs/${LOG_ID}/verify`);
           if (!res.success) throw new Error(res.error);
           const d = res.data;
           if (!d.blockchainVerified) {
@@ -495,7 +538,7 @@
           else showToast('Phát hiện giả mạo - Hash không khớp!', 'error', 8000);
 
           // Reload verify history
-          loadLogDetail();
+          await loadLogDetail();
         } catch (e) {
           showToast('Lỗi xác minh: ' + e.message, 'error');
         } finally {
@@ -532,6 +575,76 @@
       }
 
       // ==================== TAMPER ====================
+      const demoLabels = { username: 'Người dùng', action: 'Hành động', level: 'Cấp độ', description: 'Mô tả' };
+      let demoSource;
+      function openDatabaseDemo() {
+        demoSource = logData;
+        document.getElementById('demo-id').textContent = demoSource.id;
+        document.getElementById('demo-error').textContent = '';
+        const grid = document.getElementById('demo-fields');
+        grid.innerHTML = '<strong>Giá trị hiện tại</strong><strong>Giá trị mới</strong>';
+        for (const [key, label] of Object.entries(demoLabels)) {
+          const value = demoSource[key] || '';
+          const field = document.createElement(key === 'level' ? 'select' : key === 'description' ? 'textarea' : 'input');
+          field.id = 'demo-' + key;
+          field.className = 'form-' + field.localName;
+          if (key === 'level') {
+            for (const level of ['INFO', 'WARNING', 'ERROR', 'CRITICAL']) field.add(new Option(level, level));
+          } else field.maxLength = key === 'description' ? 2000 : 100;
+          field.value = value;
+          field.dataset.initial = field.value;
+          const caption = document.createElement('label');
+          caption.htmlFor = field.id;
+          caption.innerHTML = '<div class="detail-label">' + label + ' · ' + key + '</div>';
+          caption.append(value || '—');
+          grid.append(caption, field);
+        }
+        document.getElementById('database-demo').classList.add('show');
+        document.getElementById('demo-username').focus();
+      }
+      function fillDatabaseDemo() {
+        document.getElementById('demo-username').value = 'ctv02';
+        document.getElementById('demo-action').value = 'view';
+        document.getElementById('demo-level').value = 'INFO';
+        document.getElementById('demo-description').value = 'Chỉ xem đơn, không có thay đổi.';
+      }
+      function closeDatabaseDemo() {
+        document.getElementById('database-demo').classList.remove('show');
+      }
+      async function saveDatabaseDemo(event) {
+        event.preventDefault();
+        const changes = {};
+        for (const key of Object.keys(demoLabels)) {
+          const field = document.getElementById('demo-' + key);
+          if (field.value !== field.dataset.initial) changes[key] = field.value;
+        }
+        const error = document.getElementById('demo-error');
+        if (!Object.keys(changes).length) {
+          error.textContent = 'Hãy thay đổi ít nhất một trường.';
+          return;
+        }
+        const save = document.getElementById('demo-save');
+        save.disabled = true;
+        save.textContent = 'Đang ghi và đối chiếu Blockchain…';
+        error.textContent = '';
+        try {
+          const res = await apiPost(`/logs/${LOG_ID}/demo-edit`, { revision: demoSource.revision, changes });
+          if (!res.success) throw new Error(res.error);
+          closeDatabaseDemo();
+          await verifyIntegrity(res);
+        } catch (e) {
+          error.textContent = e.message;
+          await loadLogDetail();
+          if (logData.is_tampered) {
+            closeDatabaseDemo();
+            await verifyIntegrity();
+          }
+        } finally {
+          save.disabled = false;
+          save.textContent = 'Ghi vào database';
+        }
+      }
+
       async function deleteDemo() {
         if (
           !confirm(
@@ -591,6 +704,7 @@
         try {
           const res = await apiPost(`/logs/${LOG_ID}/restore`);
           if (res.success) {
+            if (res.data) return await verifyIntegrity(res);
             showToast('Đã khôi phục log về trạng thái ban đầu', 'success');
             document.getElementById('verify-result-section').style.display = 'none';
             await loadLogDetail();

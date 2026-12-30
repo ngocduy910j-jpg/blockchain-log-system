@@ -678,6 +678,39 @@ app.post("/api/logs/:id/verify", requireAuth, async (req, res) => {
   }
 });
 
+// Demo 2 edits one anchored row. The verifier reads it back independently of the demo flags.
+app.post("/api/logs/:id/demo-edit", requireAuth, requireRole("ADMIN"), async (req, res) => {
+  try {
+    const log = await logOps.getById(req.params.id);
+    if (!log) return res.status(404).json({ success: false, error: "Không tìm thấy log" });
+    const { revision, changes } = req.body;
+    const limits = { username: 100, action: 100, level: 8, description: 2000 };
+    if (!changes || Array.isArray(changes) || typeof changes !== "object" ||
+        !Object.keys(changes).length || Object.entries(changes).some(([key, value]) =>
+          !Object.hasOwn(limits, key) || typeof value !== "string" || !value.trim() ||
+          value.length > limits[key] || value === log[key] ||
+          (key === "level" && !["INFO", "WARNING", "ERROR", "CRITICAL"].includes(value)))) {
+      return res.status(400).json({ success: false, error: "Hãy nhập giá trị mới hợp lệ cho trường cần sửa." });
+    }
+    if (revision !== log.revision || log.is_tampered || !log.blockchain_tx_hash ||
+        computeLogHash(log) !== log.hash_sha256) {
+      return res.status(409).json({ success: false, error: "Hãy tải lại và chọn log nguyên vẹn đã ghi lên Blockchain." });
+    }
+    const original = Object.fromEntries(Object.keys(limits).map(key => [key, log[key]]));
+    const fields = Object.keys(changes);
+    const saved = await logOps.editDemoRow(log, { ...original, ...changes }, original,
+      "Demo 2 · Đã sửa " + fields.join(", "));
+    if (!saved.changes) return res.status(409).json({ success: false, error: "Log vừa thay đổi. Hãy tải lại." });
+    await auditOps.insert({ action: "LOG_TAMPERED", log_id: log.id,
+      details: JSON.stringify({ tamperType: "demo-edit", fields }),
+      performed_by: req.user.username + " (ADMIN)" });
+    const result = await integrity.verify(await logOps.getById(log.id), "system (Demo 2)");
+    res.json({ success: true, data: result });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 /**
  * POST /api/logs/:id/tamper
  * Mô phỏng giả mạo log trong DB (chỉ ADMIN)
@@ -728,12 +761,13 @@ app.post("/api/logs/:id/tamper", requireAuth, requireRole("ADMIN"), async (req, 
       },
     });
 
-    await logOps.markTampered({
+    const saved = await logOps.markTampered({
       id: log.id,
       new_description: newDescription,
       new_raw_data: newRawData,
       tamper_description: tamperDescription,
     });
+    if (!saved.changes) return res.status(409).json({ success: false, error: "Log vừa thay đổi. Hãy tải lại." });
 
     await auditOps.insert({
       action: "LOG_TAMPERED",
@@ -774,6 +808,20 @@ app.post("/api/logs/:id/restore", requireAuth, requireRole("ADMIN"), async (req,
         success: false,
         error: "Log này đang ở trạng thái nguyên vẹn",
       });
+    }
+
+    if (log.demo_backup) {
+      const original = JSON.parse(log.demo_backup);
+      if (computeLogHash({ ...log, username: original.username, action: original.action,
+          level: original.level, description: original.description }) !== log.hash_sha256) {
+        return res.status(409).json({ success: false, error: "Bản khôi phục không khớp hash đã lưu." });
+      }
+      const restored = await logOps.restoreDemoRow(log, original);
+      if (!restored.changes) return res.status(409).json({ success: false, error: "Log vừa thay đổi. Hãy tải lại." });
+      await auditOps.insert({ action: "LOG_RESTORED", log_id: log.id,
+        details: JSON.stringify({ restored: true, demo: 2 }), performed_by: req.user.username + " (ADMIN)" });
+      const result = await integrity.verify(await logOps.getById(log.id), "system (Demo 2)");
+      return res.json({ success: true, data: result });
     }
 
     let originalDescription = log.description

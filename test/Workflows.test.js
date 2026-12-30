@@ -69,6 +69,19 @@ describe("BlockLog API + SQLite + Hardhat", function () {
     const id = (await api("/logs?search=DEMO_DELETE")).logs[0].id;
     const path = "/logs/"+id;
     expect((await api(path+"/verify",{})).integrity).to.equal("verified");
+    const before = (await api(path)).log;
+    const changes = { username:"ctv02", action:"view", level:"CRITICAL", description:"Chỉ xem đơn" };
+    if (before.level === changes.level) changes.level = "INFO";
+    await api(path+"/demo-edit",{revision:before.revision,changes:{hash_sha256:"fake"}},"POST",400);
+    await api(path+"/demo-edit",{revision:before.revision,changes:{}},"POST",400);
+    const edited = await api(path+"/demo-edit",{revision:before.revision,changes});
+    expect(edited).to.include({integrity:"tampered",dbIntact:false,blockchainHash:before.hash_sha256});
+    const afterEdit = (await api(path)).log;
+    expect(afterEdit).to.include({...changes,raw_data:before.raw_data,hash_sha256:before.hash_sha256,integrity:"tampered"});
+    expect((await api(path+"/restore",{})).integrity).to.equal("verified");
+    expect((await api(path)).log).to.include({username:before.username,action:before.action,
+      level:before.level,description:before.description,demo_backup:null,integrity:"verified"});
+    await api(path+"/demo-edit",{revision:before.revision,changes},"POST",409);
     await api(path+"/tamper",{type:"modify"});
     expect((await api(path)).log.integrity).to.equal("pending");
     expect((await api(path+"/verify",{})).integrity).to.equal("tampered");
@@ -102,6 +115,7 @@ describe("BlockLog API + SQLite + Hardhat", function () {
     const admin = token;
     token = (await api("/auth/login",{username:"auditor",password:"auditor123"})).token;
     await api("/logs/import",{name:"sample.txt",content:"test"},"POST",403);
+    await api("/logs/example/demo-edit",{revision:0,changes:{action:"view"}},"POST",403);
     token = admin;
   });
 
